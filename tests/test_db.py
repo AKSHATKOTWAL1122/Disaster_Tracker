@@ -1,0 +1,40 @@
+from sqlalchemy import inspect
+
+from disaster_tracker.db import init_db, make_engine
+
+
+def test_four_tables_plus_hazard_lookup(tmp_path):
+    """S001-4.1: articles, reports, events, locations, plus the hazard_types lookup table."""
+    engine = make_engine(f"sqlite:///{tmp_path / 'nested' / 'folder' / 'x.db'}")  # folder is created
+    init_db(engine)
+    assert set(inspect(engine).get_table_names()) == {
+        "articles", "reports", "events", "locations", "hazard_types"}
+
+
+def test_key_columns_and_constraints(tmp_path):
+    """S001-4.1: fingerprint is unique, figures are nullable, locations are unique per OSM object."""
+    engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
+    init_db(engine)
+    insp = inspect(engine)
+
+    articles = {c["name"]: c for c in insp.get_columns("articles")}
+    assert {"text", "fingerprint", "url", "url_normalized", "title", "outlet", "published_on"} <= set(articles)
+    assert any(set(u["column_names"]) == {"fingerprint"} for u in insp.get_unique_constraints("articles")) or \
+        any(i["unique"] and i["column_names"] == ["fingerprint"] for i in insp.get_indexes("articles"))
+
+    reports = {c["name"]: c for c in insp.get_columns("reports")}
+    for figure in ("deaths", "displaced", "shelters_damaged"):
+        assert reports[figure]["nullable"], figure
+    for col in ("article_id", "event_id", "llm_model", "prompt_version", "geocode_status"):
+        assert not reports[col]["nullable"], col
+
+    location_uniques = [set(u["column_names"]) for u in insp.get_unique_constraints("locations")]
+    assert {"osm_type", "osm_id", "geocoder"} in location_uniques
+
+
+def test_init_db_can_run_twice(tmp_path):
+    """S001-4.1: starting up again on an existing database changes nothing and doesn't fail."""
+    engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
+    init_db(engine)
+    init_db(engine)
+    assert len(inspect(engine).get_table_names()) == 5

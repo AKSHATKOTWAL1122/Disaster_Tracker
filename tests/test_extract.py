@@ -1,0 +1,115 @@
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from pydantic import Field
+
+import disaster_tracker.extract as extract_module
+from conftest import make_event
+from disaster_tracker.extract import (
+    PROMPT_FINGERPRINT,
+    PROMPT_VERSION,
+    SYSTEM_PROMPT,
+    ExtractionError,
+    GeminiExtractor,
+    prompt_fingerprint,
+)
+from disaster_tracker.schema import EventList
+
+LEGACY_SCRIPT = Path(__file__).resolve().parents[1] / "legacy" / "10.Disaster_news_to_database.py"
+
+
+class FakeRunnable:
+    """Stands in for llm.with_structured_output(EventList, include_raw=True)."""
+
+    def __init__(self, output: dict):
+        self.output = output
+        self.received: list = []
+
+    def invoke(self, messages):
+        self.received.append(messages)
+        return self.output
+
+
+def structured_output(model_name: str | None) -> dict:
+    """A successful answer, shaped like LangChain's include_raw=True output."""
+    metadata = {"model_name": model_name} if model_name else {}
+    return {"raw": SimpleNamespace(response_metadata=metadata),
+            "parsed": EventList(events=[make_event()]),
+            "parsing_error": None}
+
+
+def test_records_the_model_the_api_says_it_served():
+    """S001-2.3: the model name comes from the API's response metadata, plus the prompt version."""
+    runnable = FakeRunnable(structured_output("gemini-2.5-flash-001"))
+    result = GeminiExtractor("gemini-2.5-flash", "key", runnable=runnable).extract("article text")
+    assert result.model == "gemini-2.5-flash-001"
+    assert result.prompt_version == PROMPT_VERSION
+    assert [e.place for e in result.events] == ["Dhemaji"]
+    assert runnable.received == [[("system", SYSTEM_PROMPT), ("human", "article text")]]
+
+
+def test_falls_back_to_the_configured_model_name():
+    """S001-2.3: if the API doesn't say which model served, the configured name is recorded."""
+    result = GeminiExtractor("gemini-2.5-flash", "key", runnable=FakeRunnable(structured_output(None))).extract("x")
+    assert result.model == "gemini-2.5-flash"
+
+
+def test_an_answer_that_does_not_fit_the_schema_is_an_error():
+    """S001-4.6: an unusable LLM answer raises, so the pipeline stores nothing."""
+    runnable = FakeRunnable({"raw": SimpleNamespace(response_metadata={}), "parsed": None,
+                             "parsing_error": ValueError("bad json")})
+    with pytest.raises(ExtractionError, match="did not match"):
+        GeminiExtractor("gemini-2.5-flash", "key", runnable=runnable).extract("x")
+
+
+def test_real_gemini_client_builds_offline_with_the_pinned_model():
+    """S001-2.3: the real extractor is built from the configured model without touching the network."""
+    extractor = GeminiExtractor("gemini-2.5-flash", "not-a-real-key")
+    assert extractor.model == "gemini-2.5-flash"
+    assert hasattr(extractor._runnable, "invoke")
+
+
+def test_prompt_version_must_be_bumped_when_the_prompt_or_schema_changes():
+    """S001-2.5: a changed prompt or schema fails here until PROMPT_VERSION is bumped."""
+    assert prompt_fingerprint() == PROMPT_FINGERPRINT, (
+        "The system prompt or the extraction schema changed. Bump PROMPT_VERSION in extract.py, "
+        f"set PROMPT_FINGERPRINT = {prompt_fingerprint()!r}, and (from spec 003 on) re-run the "
+        "accuracy harness and record the before/after scores."
+    )
+
+
+def test_fingerprint_sees_prompt_edits_and_schema_edits(monkeypatch):
+    """S001-2.5: editing the prompt text or adding a schema field changes the fingerprint."""
+    original = prompt_fingerprint()
+
+    monkeypatch.setattr(extract_module, "SYSTEM_PROMPT", SYSTEM_PROMPT + "\n- Be brief.")
+    assert prompt_fingerprint() != original
+    monkeypatch.undo()
+
+    class WiderEventList(EventList):
+        confidence: float = Field(default=1.0, description="How sure you are")
+
+    monkeypatch.setattr(extract_module, "EventList", WiderEventList)
+    assert prompt_fingerprint() != original
+
+
+def _legacy_namespace() -> dict:
+    """Run only the schema classes and SYSTEM_PROMPT from the legacy script (not its I/O)."""
+    tree = ast.parse(LEGACY_SCRIPT.read_text(encoding="utf-8"))
+    wanted = [node for node in tree.body
+              if (isinstance(node, ast.ClassDef) and node.name in {"DisasterEvent", "EventList"})
+              or (isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SYSTEM_PROMPT"
+                                                       for t in node.targets))]
+    header = ast.parse("from typing import Literal, Optional\nfrom pydantic import BaseModel, Field").body
+    namespace: dict = {}
+    exec(compile(ast.Module(body=header + wanted, type_ignores=[]), str(LEGACY_SCRIPT), "exec"), namespace)
+    return namespace
+
+
+def test_prompt_and_schema_are_unchanged_from_the_legacy_script():
+    """Design D4: what Gemini is sent is exactly what the legacy script sent."""
+    legacy = _legacy_namespace()
+    assert legacy["SYSTEM_PROMPT"] == SYSTEM_PROMPT
+    assert legacy["EventList"].model_json_schema() == EventList.model_json_schema()

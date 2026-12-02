@@ -1,0 +1,78 @@
+"""Settings from environment variables or a .env file (spec 001, R2)."""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import dotenv_values, find_dotenv
+
+DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+DEFAULT_USER_AGENT = "disaster-tracker/0.1 (spec-driven learning project)"
+
+
+class ConfigError(Exception):
+    """A setting is missing or not allowed. The message is written for the user."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    google_api_key: str | None
+    llm_model: str
+    database_url: str
+    geojson_path: Path
+    nominatim_url: str
+    nominatim_user_agent: str
+
+    def require_api_key(self) -> str:
+        """The API key, or a ConfigError that tells the user where to put it (S001-2.4)."""
+        if not self.google_api_key:
+            raise ConfigError(
+                "GOOGLE_API_KEY is not set. Put it in a .env file in the project folder "
+                "(copy .env.example to .env) or export it in your shell."
+            )
+        return self.google_api_key
+
+
+def check_model_is_pinned(model: str) -> None:
+    """Refuse moving aliases: they can change behind your back and shift the numbers (S001-2.2)."""
+    if "latest" in model.lower():
+        raise ConfigError(
+            f"DT_LLM_MODEL={model!r} is a moving alias. Pin a fixed model such as "
+            f"{DEFAULT_MODEL!r}, so a silent model update can't change your numbers."
+        )
+
+
+def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path | None = None) -> Settings:
+    """Build Settings from the environment. Real environment variables win over .env values.
+
+    `env` and `dotenv_path` exist for tests. Normally both are left out: os.environ is used,
+    and .env is found by searching upward from the current folder.
+    """
+    if env is None:
+        found = dotenv_path if dotenv_path is not None else find_dotenv(usecwd=True)
+        file_values = {k: v for k, v in dotenv_values(found).items() if v is not None} if found else {}
+        env = {**file_values, **os.environ}
+
+    def get(name: str) -> str | None:
+        value = env.get(name)
+        return value.strip() if value and value.strip() else None
+
+    model = get("DT_LLM_MODEL") or DEFAULT_MODEL
+    check_model_is_pinned(model)
+
+    data_dir = Path(get("DT_DATA_DIR") or "data")
+    database_url = get("DT_DATABASE_URL") or f"sqlite:///{data_dir / 'disaster_tracker.db'}"
+    geojson_path = Path(get("DT_GEOJSON_PATH") or data_dir / "disaster_events.geojson")
+
+    return Settings(
+        google_api_key=get("GOOGLE_API_KEY"),
+        llm_model=model,
+        database_url=database_url,
+        geojson_path=geojson_path,
+        nominatim_url=get("DT_NOMINATIM_URL") or DEFAULT_NOMINATIM_URL,
+        nominatim_user_agent=get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT,
+    )
