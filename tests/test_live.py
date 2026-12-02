@@ -37,3 +37,75 @@ def test_assam_sample_end_to_end(tmp_path):
     assert morigaon.deaths is None, (
         f"'no deaths have been reported' must not become 0 (got {morigaon.deaths!r} from {result.model}). "
         "Known defect, see spec 001 design amendment A1 / roadmap spec 003.")
+
+
+# ------------------------------------------------------------------ spec 002 ----
+
+@pytest.fixture
+def live_settings():
+    settings = load_settings()
+    if not settings.google_api_key:
+        pytest.skip("GOOGLE_API_KEY is not set (put it in .env)")
+    return settings
+
+
+@pytest.mark.live
+def test_an_unknown_model_gets_one_request_and_no_retry(tmp_path, live_settings):
+    """S002-1.2, S002-1.5: through the real library, a 404 for an unknown model is one logged request, not retried."""
+    from sqlalchemy import select
+
+    from disaster_tracker.llm_calls import LoggedExtractor
+    from disaster_tracker.models import LLMCall
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'live.db'}")
+    init_db(engine)
+    sessions = session_factory(engine)
+    waits = []
+    extractor = LoggedExtractor(GeminiExtractor("gemini-no-such-model-0", live_settings.google_api_key), sessions,
+                                requested_model="gemini-no-such-model-0", sleep=waits.append)
+    with pytest.raises(Exception) as caught:
+        extractor.extract("Floods in Dhemaji.")
+    assert type(caught.value).__name__ == "GoogleModelNotFoundError", caught.value
+    assert waits == []
+    with sessions() as s:
+        assert [(r.attempt, r.status) for r in s.scalars(select(LLMCall))] == [(1, "error")]
+
+
+@pytest.mark.live
+def test_a_second_run_sends_nothing_to_gemini_or_nominatim(tmp_path, live_settings):
+    """S002-2.1, S002-3.1, S002-5.2: real services; the second run of the same text is answered from the database."""
+    from sqlalchemy import select
+
+    from disaster_tracker.geocache import CachedSearch
+    from disaster_tracker.llm_calls import LoggedExtractor
+    from disaster_tracker.models import LLMCall
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'live.db'}")
+    init_db(engine)
+    sessions = session_factory(engine)
+    gemini = GeminiExtractor(live_settings.llm_model, live_settings.google_api_key)
+    nominatim = NominatimClient(live_settings.nominatim_url, live_settings.nominatim_user_agent)
+
+    def chain():
+        return (LoggedExtractor(gemini, sessions, requested_model=live_settings.llm_model),
+                CachedSearch(nominatim, sessions))
+
+    extractor, search = chain()
+    first = ingest_article(sessions, ASSAM_TEXT, extractor=extractor, search=search)
+    with sessions() as s:
+        (call,) = s.scalars(select(LLMCall)).all()
+    assert call.status == "ok" and call.input_tokens and call.output_tokens and call.raw_output["content"]
+    assert search.misses > 0
+
+    # Remove the saved article so the duplicate check (S001-3.3) doesn't answer first. What is left
+    # is the LLM log and the geocode cache, as after a run interrupted before the article was saved.
+    from disaster_tracker.models import Article, Event, Report
+    with sessions.begin() as s:
+        for model in (Report, Event, Article):
+            s.query(model).delete()
+    extractor, search = chain()
+    again = ingest_article(sessions, ASSAM_TEXT, extractor=extractor, search=search)
+    assert again.cached and search.misses == 0
+    assert [o.geocode.status for o in again.outcomes] == [o.geocode.status for o in first.outcomes]
+    with sessions() as s:
+        assert len(s.scalars(select(LLMCall)).all()) == 1

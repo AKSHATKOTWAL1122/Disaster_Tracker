@@ -197,3 +197,58 @@ def test_blank_text_is_rejected_before_any_call(sessions):
             ingest_article(sessions, blank, extractor=extractor, search=search)
     assert extractor.calls == [] and search.calls == []
     assert count(sessions, Article) == 0
+
+
+# ------------------------------------------------------------------ spec 002 ----
+
+def logged(sessions, inner, requested="gemini-3.1-flash-lite"):
+    from conftest import Sleeps
+    from disaster_tracker.llm_calls import LoggedExtractor
+
+    return LoggedExtractor(inner, sessions, requested_model=requested, sleep=Sleeps())
+
+
+def test_each_report_links_to_the_llm_call_it_came_from(sessions):
+    """S002-2.3: every saved report points at the llm_calls row whose answer produced it."""
+    from disaster_tracker.models import LLMCall
+
+    result, _, _ = ingest_assam(sessions, extractor=logged(sessions, FakeExtractor(ASSAM_EVENTS)))
+    with sessions() as s:
+        (call,) = s.scalars(select(LLMCall)).all()
+        assert {r.llm_call_id for r in s.scalars(select(Report))} == {call.id}
+    assert call.status == "ok" and not result.cached
+
+
+def test_after_an_interrupted_run_the_stored_answer_is_reused_and_credited_to_its_model(sessions):
+    """S002-3.4: Control+C during geocoding, then a re-run: no new request, the output says the answer was
+    stored, and reports record the model that answered originally and link to that call."""
+    from disaster_tracker.models import LLMCall
+
+    inner = FakeExtractor(ASSAM_EVENTS, model="gemini-3.5-flash-lite")
+    extractor = logged(sessions, inner, requested="gemini-2.5-flash")
+
+    def interrupted_search(query, country_code):
+        raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        ingest_article(sessions, ASSAM_TEXT, extractor=extractor, search=interrupted_search)
+    assert count(sessions, Article) == 0
+
+    result = ingest_article(sessions, ASSAM_TEXT, extractor=extractor, search=FakeSearch(ASSAM_HITS))
+    assert len(inner.calls) == 1
+    assert result.cached and result.model == "gemini-3.5-flash-lite" and result.warnings == ()
+    with sessions() as s:
+        (call,) = s.scalars(select(LLMCall)).all()
+        assert {(r.llm_model, r.llm_call_id) for r in s.scalars(select(Report))} == {("gemini-3.5-flash-lite", call.id)}
+
+
+def test_a_database_failure_keeps_the_logged_answer_for_next_time(sessions):
+    """S002-2.2: the article's transaction rolls back, but the llm_calls row was saved before it, so a fixed
+    re-run doesn't pay again."""
+    from disaster_tracker.models import LLMCall
+
+    bad = DisasterEvent.model_construct(**{**make_event(place="Morigaon").model_dump(), "event_type": "tornado"})
+    with pytest.raises(Exception, match="FOREIGN KEY"):
+        ingest_article(sessions, ASSAM_TEXT, extractor=logged(sessions, FakeExtractor([make_event(), bad])),
+                       search=FakeSearch(ASSAM_HITS))
+    assert [count(sessions, m) for m in (Article, Report, Event)] == [0, 0, 0]
+    assert count(sessions, LLMCall) == 1

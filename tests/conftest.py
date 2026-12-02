@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import email.message
 import os
 import socket
+import time
+import urllib.error
 from pathlib import Path
 from typing import Any
 
@@ -21,11 +24,16 @@ class NetworkBlocked(RuntimeError):
     pass
 
 
+class RealSleepBlocked(RuntimeError):
+    pass
+
+
 @pytest.fixture(autouse=True)
 def offline_and_keyless(request, monkeypatch, tmp_path):
-    """Every offline test: no sockets, no API key, no DT_* settings, cwd = a fresh temp folder.
+    """Every offline test: no sockets, no API key, no DT_* settings, no real waiting, cwd = a temp folder.
 
-    The temp cwd also means load_settings() can't find the project's real .env.
+    The temp cwd also means load_settings() can't find the project's real .env. Retries and the
+    rate limiter must be given a fake sleep; a real time.sleep fails the test (spec 002).
     """
     if request.node.get_closest_marker("live"):
         return
@@ -37,6 +45,11 @@ def offline_and_keyless(request, monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, "connect_ex", blocked)
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(socket, "getaddrinfo", blocked)
+
+    def no_real_sleep(seconds: float) -> None:
+        raise RealSleepBlocked(f"an offline test tried to really sleep {seconds} s; inject a fake sleep")
+
+    monkeypatch.setattr(time, "sleep", no_real_sleep)
     for name in list(os.environ):
         if name in ("GOOGLE_API_KEY", "GEMINI_API_KEY") or name.startswith("DT_"):
             monkeypatch.delenv(name)
@@ -68,6 +81,13 @@ class FailingExtractor:
         raise self.error
 
 
+class Sleeps(list):
+    """A fake sleep: records how long it was asked to wait instead of waiting."""
+
+    def __call__(self, seconds: float) -> None:
+        self.append(seconds)
+
+
 class FakeSearch:
     """A SearchFn: canned Nominatim hits per query; records (query, country_code) calls."""
 
@@ -81,6 +101,32 @@ class FakeSearch:
         if query in self.fail_on:
             raise OSError("Nominatim unreachable")
         return self.hits.get(query, [])
+
+
+# ------------------------------------------------------- real error objects ----
+
+def google_error(code: int, retry_delay: str | None = None) -> Exception:
+    """The exception langchain-google-genai really raises for an HTTP error from Gemini."""
+    details = [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry_delay}] if retry_delay else []
+    body = {"error": {"code": code, "message": "problem", "status": "STATUS", "details": details}}
+    from google.genai.errors import ClientError, ServerError
+    from langchain_google_genai.chat_models import _handle_client_error, _handle_server_error
+
+    try:
+        if code >= 500:
+            _handle_server_error(ServerError(code, body))
+        else:
+            _handle_client_error(ClientError(code, body), {"model": "gemini-3.1-flash-lite"})
+    except Exception as err:   # the library always raises; we want the object
+        return err
+    raise AssertionError("the library did not raise")
+
+
+def http_error(code: int, retry_after: str | None = None) -> urllib.error.HTTPError:
+    headers = email.message.Message()
+    if retry_after is not None:
+        headers["Retry-After"] = retry_after
+    return urllib.error.HTTPError("https://nominatim.example/search", code, "status", headers, None)
 
 
 def hit(lat: float, lon: float, *, cls: str = "boundary", typ: str = "administrative",

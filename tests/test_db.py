@@ -2,17 +2,19 @@ from sqlalchemy import inspect
 
 from disaster_tracker.db import init_db, make_engine
 
+ALL_TABLES = {"articles", "reports", "events", "locations", "hazard_types",   # the data model (spec 001)
+              "llm_calls", "geocode_cache", "alembic_version"}                 # log, cache, migrations (spec 002)
+
 
 def test_four_tables_plus_hazard_lookup(tmp_path):
-    """S001-4.1: articles, reports, events, locations, plus the hazard_types lookup table."""
+    """S002-8.4: the four data tables and hazard_types, plus only the LLM log, the geocode cache and Alembic's table."""
     engine = make_engine(f"sqlite:///{tmp_path / 'nested' / 'folder' / 'x.db'}")  # folder is created
     init_db(engine)
-    assert set(inspect(engine).get_table_names()) == {
-        "articles", "reports", "events", "locations", "hazard_types"}
+    assert set(inspect(engine).get_table_names()) == ALL_TABLES
 
 
 def test_key_columns_and_constraints(tmp_path):
-    """S001-4.1: fingerprint is unique, figures are nullable, locations are unique per OSM object."""
+    """S002-8.4: fingerprint is unique, figures are nullable, locations are unique per OSM object."""
     engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
     init_db(engine)
     insp = inspect(engine)
@@ -33,8 +35,8 @@ def test_key_columns_and_constraints(tmp_path):
 
 
 def test_init_db_can_run_twice(tmp_path):
-    """S001-4.1: starting up again on an existing database changes nothing and doesn't fail."""
+    """S002-8.4: starting up again on an existing database changes nothing and doesn't fail."""
     engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
     init_db(engine)
     init_db(engine)
-    assert len(inspect(engine).get_table_names()) == 5
+    assert set(inspect(engine).get_table_names()) == ALL_TABLES

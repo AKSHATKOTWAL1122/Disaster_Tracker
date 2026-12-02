@@ -5,6 +5,9 @@
     3. LLM extraction         -> an exception here means nothing is stored
     4. geocode every event    -> never raises; status recorded per report
     5. ONE transaction        -> all rows saved together, or none
+
+Spec 002: the extractor is normally a LoggedExtractor, so step 3 may reuse a stored answer,
+and each report records the llm_calls row its answer came from.
 """
 
 from __future__ import annotations
@@ -53,6 +56,8 @@ class IngestResult:
     model: str | None = None
     prompt_version: str | None = None
     outcomes: tuple[ReportOutcome, ...] = ()
+    cached: bool = False                  # True -> the LLM answer was a stored one; no request (S002-3.4)
+    warnings: tuple[str, ...] = ()        # model warnings (S002-4.1, 4.2)
 
 
 def _find_by_fingerprint(sessions: sessionmaker[Session], fp: str) -> int | None:
@@ -60,7 +65,7 @@ def _find_by_fingerprint(sessions: sessionmaker[Session], fp: str) -> int | None
         return session.scalar(select(Article.id).where(Article.fingerprint == fp))
 
 
-def _location_for(session: Session, match: GeocodeMatch) -> Location:
+def location_for(session: Session, match: GeocodeMatch) -> Location:
     """Reuse the row for this OSM object if there is one (S001-4.4), otherwise create it."""
     if match.osm_type is not None and match.osm_id is not None:
         existing = session.scalar(
@@ -122,7 +127,7 @@ def ingest_article(
             session.add(article)
             saved: list[tuple[Report, DisasterEvent, GeocodeOutcome]] = []
             for e, geo in zip(extraction.events, geocodes, strict=True):
-                location = _location_for(session, geo.match) if geo.match else None
+                location = location_for(session, geo.match) if geo.match else None
                 shared = _place_and_figures(e)
                 # One new event per report until spec 005 merges them (S001-4.3).
                 event = Event(hazard_code=e.event_type, location=location,
@@ -135,7 +140,7 @@ def ingest_article(
                     geocode_query=geo.match.query if geo.match else None,
                     geocode_error=geo.error,
                     llm_model=extraction.model, prompt_version=extraction.prompt_version,
-                    extracted_at=timestamp, **shared,
+                    llm_call_id=extraction.llm_call_id, extracted_at=timestamp, **shared,
                 )
                 session.add_all([event, report])
                 saved.append((report, e, geo))
@@ -150,4 +155,5 @@ def ingest_article(
         raise
 
     return IngestResult(article_id=article_id, duplicate=False, model=extraction.model,
-                        prompt_version=extraction.prompt_version, outcomes=outcomes)
+                        prompt_version=extraction.prompt_version, outcomes=outcomes,
+                        cached=extraction.cached, warnings=extraction.warnings)

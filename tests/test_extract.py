@@ -117,3 +117,46 @@ def test_prompt_and_schema_are_unchanged_from_the_legacy_script():
     legacy = _legacy_namespace()
     assert legacy["SYSTEM_PROMPT"] == SYSTEM_PROMPT
     assert legacy["EventList"].model_json_schema() == EventList.model_json_schema()
+
+
+# ------------------------------------------------------------------ spec 002 ----
+
+def test_the_library_makes_one_request_per_call():
+    """S002-1.5: the Gemini library's own retries are off: each request it builds allows exactly one attempt.
+
+    `max_retries=0` would mean "Google's default" (5 retries), so the setting must be 1.
+    """
+    from langchain_core.messages import HumanMessage
+
+    extractor = GeminiExtractor("gemini-3.1-flash-lite", "not-a-real-key")
+    assert extractor.llm.max_retries == 1
+    request = extractor.llm._prepare_request([HumanMessage("article text")])
+    assert request["config"].http_options.retry_options.attempts == 1
+
+
+def test_the_raw_reply_and_token_counts_are_kept():
+    """S002-2.1: the extraction keeps the reply's text, metadata and token counts as plain JSON."""
+    from enum import Enum
+
+    class FinishReason(Enum):   # the real metadata holds enums, which JSON can't store as they are
+        STOP = "STOP"
+
+    metadata = {"model_name": "gemini-3.1-flash-lite", "finish_reason": FinishReason.STOP}
+    usage = {"input_tokens": 812, "output_tokens": 240, "total_tokens": 1052}
+    message = SimpleNamespace(content='{"events": []}', response_metadata=metadata, usage_metadata=usage)
+    runnable = FakeRunnable({"raw": message, "parsed": EventList(events=[make_event()]), "parsing_error": None})
+    result = GeminiExtractor("gemini-3.1-flash-lite", "key", runnable=runnable).extract("x")
+    assert result.raw["content"] == '{"events": []}'
+    assert result.raw["usage_metadata"]["input_tokens"] == 812
+    assert result.raw["response_metadata"]["finish_reason"] == "FinishReason.STOP"
+
+
+def test_an_unusable_answer_still_carries_what_came_back():
+    """S002-2.1: when the reply doesn't fit the schema, the error keeps the raw reply and the model for the log."""
+    message = SimpleNamespace(content="not json", response_metadata={"model_name": "gemini-3.6-flash"},
+                              usage_metadata=None)
+    runnable = FakeRunnable({"raw": message, "parsed": None, "parsing_error": ValueError("bad json")})
+    with pytest.raises(ExtractionError) as caught:
+        GeminiExtractor("gemini-3.5-flash", "key", runnable=runnable).extract("x")
+    assert caught.value.raw["content"] == "not json"
+    assert caught.value.model == "gemini-3.6-flash"

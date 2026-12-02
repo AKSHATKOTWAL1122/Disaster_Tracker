@@ -1,4 +1,4 @@
-"""Settings from environment variables or a .env file (spec 001, R2)."""
+"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from dotenv import dotenv_values, find_dotenv
 DEFAULT_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 DEFAULT_USER_AGENT = "disaster-tracker/0.1 (spec-driven learning project)"
+DEFAULT_GEOCODE_CACHE_DAYS = 90
 
 
 class ConfigError(Exception):
@@ -29,6 +30,7 @@ class Settings:
     geojson_path: Path
     nominatim_url: str
     nominatim_user_agent: str
+    geocode_cache_days: int = DEFAULT_GEOCODE_CACHE_DAYS    # 0 = always ask Nominatim again (S002-5.2)
 
     def require_api_key(self) -> str:
         """The API key, or a ConfigError that tells the user where to put it (S001-2.4)."""
@@ -67,6 +69,10 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
     model = get("DT_LLM_MODEL") or DEFAULT_MODEL
     check_model_is_pinned(model)
 
+    cache_days_text = get("DT_GEOCODE_CACHE_DAYS") or str(DEFAULT_GEOCODE_CACHE_DAYS)
+    if not cache_days_text.isdigit():
+        raise ConfigError(f"DT_GEOCODE_CACHE_DAYS={cache_days_text!r} must be a whole number of days, 0 or more.")
+
     data_dir = Path(get("DT_DATA_DIR") or "data")
     database_url = get("DT_DATABASE_URL") or f"sqlite:///{data_dir / 'disaster_tracker.db'}"
     geojson_path = Path(get("DT_GEOJSON_PATH") or data_dir / "disaster_events.geojson")
@@ -78,4 +84,5 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
         geojson_path=geojson_path,
         nominatim_url=get("DT_NOMINATIM_URL") or DEFAULT_NOMINATIM_URL,
         nominatim_user_agent=get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT,
+        geocode_cache_days=int(cache_days_text),
     )

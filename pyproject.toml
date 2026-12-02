@@ -5,6 +5,7 @@ description = "Disaster events from news articles into a traceable database and 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.14",
     "langchain-google-genai>=4.4,<5",
     "pydantic>=2.11,<3",
     "python-dotenv>=1.0",

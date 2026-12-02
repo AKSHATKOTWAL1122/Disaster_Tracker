@@ -23,12 +23,40 @@ cp .env.example .env        # then put your Gemini key in .env as GOOGLE_API_KEY
 uv run dtrack ingest article.txt --url https://example.org/story --outlet "The Daily" --published 2025-07-04
 pbpaste | uv run dtrack ingest            # or pipe text in (macOS clipboard)
 uv run dtrack ingest                      # or paste, then press Enter and Control+D
+uv run dtrack batch articles/ more.jsonl  # many articles: .txt files, .jsonl files, folders
+uv run dtrack regeocode                   # try again the places whose lookup failed with an error
 uv run dtrack export                      # rebuild the map layer only (no LLM, no key needed)
 ```
 
 Data goes to `data/` (the `disaster_tracker.db` database and the `disaster_events.geojson`
 layer). Change the location in `.env`. Pasting the same article twice costs nothing: it's
 recognised by its text and skipped.
+
+### Many articles at once
+
+`dtrack batch` takes `.txt` files (one article each), folders (their `.txt` and `.jsonl`
+files, by name) and JSON Lines files with one article per line:
+
+```json
+{"text": "Floods in Dhemaji ...", "url": "https://...", "title": "...", "outlet": "...", "published": "2025-07-04"}
+```
+
+Only `text` is required, and a misspelled field is refused rather than ignored. A bad article
+is reported with its file and line, and the batch carries on. After 3 failures in a row
+(`--stop-after N`) it stops, which usually means the daily Gemini quota is spent. Run the
+same command again later: finished articles are skipped, and answers Gemini already gave are
+reused, so nothing is paid twice. The same holds after Control+C.
+
+### Failures, retries and warnings
+
+- Rate limits, server errors and timeouts are retried: Gemini up to 4 attempts (waiting 2, 4,
+  8 s), Nominatim up to 3. A wait the server asks for is respected, up to 60 s.
+- Every request to Gemini is logged in `llm_calls`: the text sent, the raw reply, the model
+  that answered, tokens and timing.
+- You get a `warning:` when the model that answered is not the one in `DT_LLM_MODEL`, or is
+  not the one that answered last time. Google sometimes answers one model name with another.
+- Nominatim answers are kept in `geocode_cache` for 90 days (`DT_GEOCODE_CACHE_DAYS`), so the
+  same place is looked up once.
 
 **Always check the `matched` line** in the output. The map lookup can pick a different
 place with the same name.
@@ -42,8 +70,19 @@ place with the same name.
 | `events` | real-world disaster | headline figures, `hazard_code`, `location_id` (one per report for now; spec 005 merges them) |
 | `locations` | OpenStreetMap object | `lat`, `lon`, `osm_type` + `osm_id`, `display_name` |
 | `hazard_types` | hazard | our code → GLIDE code and EM-DAT classification key |
+| `llm_calls` | request sent to Gemini (retries included) | `input_text`, `raw_output`, `requested_model`, `served_model`, `status`, tokens; each report's `llm_call_id` points here |
+| `geocode_cache` | question asked of Nominatim | the whole answer (`hits`) and when it was fetched |
 
 A missing number is stored as empty (`NULL`), never `0`: "no deaths reported" is not "zero deaths".
+
+To see exactly what Gemini returned for a report:
+
+```sql
+SELECT c.served_model, c.raw_output FROM reports r JOIN llm_calls c ON c.id = r.llm_call_id WHERE r.id = 3;
+```
+
+The database upgrades itself when a new version of the program needs new tables or columns
+(Alembic migrations). A database made by an older version keeps all its rows.
 
 ## Opening it in QGIS
 
@@ -60,9 +99,15 @@ dot. The full text is in the `articles` table.
 ## Development
 
 ```bash
-uv run pytest               # offline: no network, no API key, runs in seconds
+uv run pytest               # offline: no network, no API key, no real waiting, runs in seconds
 uv run pytest -m live       # real Gemini + Nominatim on the Assam sample (needs your key)
 uv run ruff check .
+```
+
+After changing `src/disaster_tracker/models.py`, add a migration, or the tests fail:
+
+```bash
+uv run alembic revision --autogenerate -m "spec NNN: what changed"
 ```
 
 `legacy/10.Disaster_news_to_database.py` is the original single script, kept for reference.

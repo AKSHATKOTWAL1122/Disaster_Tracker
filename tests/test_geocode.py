@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from conftest import FakeSearch, hit, make_event
+from conftest import FakeSearch, Sleeps, hit, http_error, make_event
 from disaster_tracker.geocode import NominatimClient, RateLimiter, build_attempts, geocode_event
 
 
@@ -131,3 +131,60 @@ def test_a_match_keeps_everything_needed_to_check_it():
     assert (m.osm_type, m.osm_id) == ("relation", 1234)
     assert m.display_name == "Dima Hasao, Assam, India"
     assert m.geocoded_from == "Dima Hasao -> boundary/administrative"
+
+
+# ------------------------------------------------------------ spec 002: retries ----
+
+def flaky_opener(*failures: BaseException, answer: list | None = None):
+    """An opener that raises each failure in turn, then returns `answer`. Records every request."""
+    pending = list(failures)
+    requests: list = []
+
+    def opener(request, timeout):
+        requests.append(request)
+        if pending:
+            raise pending.pop(0)
+        return io.BytesIO(json.dumps(answer if answer is not None else [hit(1, 2)]).encode())
+
+    return opener, requests
+
+
+def test_nominatim_retries_keep_the_rate_limit_and_user_agent():
+    """S002-1.3: 503 then 429 then success: 3 requests, waits of 2 s and 4 s, each one rate-limited and identified."""
+    limiter_waits = []
+
+    class CountingLimiter(RateLimiter):
+        def wait(self):
+            limiter_waits.append(1)
+
+    opener, requests = flaky_opener(http_error(503), http_error(429))
+    sleeps = Sleeps()
+    client = NominatimClient("https://nominatim.example/search", "disaster-tracker/0.1 (test)",
+                             limiter=CountingLimiter(), opener=opener, sleep=sleeps)
+    assert client("Dhemaji", "in")[0]["lat"] == "1"
+    assert len(requests) == 3 and len(limiter_waits) == 3
+    assert sleeps == [2, 4]
+    assert all(r.get_header("User-agent") == "disaster-tracker/0.1 (test)" for r in requests)
+
+
+def test_nominatim_403_is_not_retried():
+    """S002-1.3: 403 is how Nominatim blocks a client; asking again would make it worse."""
+    opener, requests = flaky_opener(http_error(403))
+    sleeps = Sleeps()
+    client = NominatimClient("https://nominatim.example/search", "ua", limiter=RateLimiter(0), opener=opener,
+                             sleep=sleeps)
+    with pytest.raises(Exception, match="403"):
+        client("Dhemaji", None)
+    assert len(requests) == 1 and sleeps == []
+
+
+def test_geocode_error_says_how_many_attempts_were_made():
+    """S002-1.6: when every attempt fails, the stored geocode error names the last error and the attempt count."""
+    opener, requests = flaky_opener(http_error(503), http_error(503), http_error(502))
+    client = NominatimClient("https://nominatim.example/search", "ua", limiter=RateLimiter(0), opener=opener,
+                             sleep=Sleeps())
+    outcome = geocode_event(make_event(search_names=[], district=None, state=None), client)
+    assert outcome.status == "error"
+    assert len(requests) == 3
+    assert "HTTPError" in outcome.error and "502" in outcome.error
+    assert outcome.error.endswith("(gave up after 3 attempts)")

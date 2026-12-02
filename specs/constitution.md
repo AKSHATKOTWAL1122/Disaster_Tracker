@@ -67,6 +67,7 @@ file, and the amendment must say why.
 | LLM | Gemini through `langchain-google-genai`, structured output (Pydantic) |
 | Geocoding | OpenStreetMap Nominatim (free tier) |
 | Database | SQLite through SQLAlchemy 2 ORM; PostgreSQL + PostGIS in a later spec |
+| Schema changes | Alembic migrations, shipped inside the package; one per spec that changes a table (amendment C2) |
 | Map output | GeoJSON (EPSG:4326) for QGIS |
 | Tests | `pytest`; lint with `ruff` |
 | Secrets | `.env` in the project folder (git-ignored); `.env.example` is committed |
@@ -76,3 +77,4 @@ file, and the amendment must say why.
 | # | Date | Rule | Change | Why |
 |---|---|---|---|---|
 | C1 | 2026-12-03 | 6 | "The model is pinned in config" became "a model name is a request, not a guarantee": record the answering model, warn on change, choose by measurement | Google answers `gemini-2.5-flash` with `gemini-3.5-flash-lite` (from 2026-12-01), and `gemini-3.5-flash` with `gemini-3.6-flash`. Both ignore `temperature=0`. The same article gave Morigaon deaths `None` on one run and `0` on the next. Evidence: spec 001 design, amendment A1 |
+| C2 | 2026-12-03 | Tech baseline | Added Alembic for schema changes | Spec 002 adds a column to an existing table, and `create_all` can't do that. Batch processing (spec 002) is when users start keeping a database, so upgrades must keep the data. Evidence: spec 002 design §7 |

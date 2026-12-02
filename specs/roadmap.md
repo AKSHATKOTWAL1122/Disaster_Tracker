@@ -9,8 +9,8 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | # | Spec | What it delivers | From improvement list | Needs | Status |
 |---|---|---|---|---|---|
 | 001 | [Foundation & traceable data model](001-foundation/requirements.md) | Script becomes a tested package and CLI. Four tables (articles, reports, events, locations). Article text and URL kept. Duplicate articles skipped. GLIDE and EM-DAT hazard codes. Model pinned and recorded. | 1 (source text, fingerprint), 5 (tables, hazard codes), 6 (pin model) | — | **Done** |
-| 002 | Reliable & cheap external calls | Retries with increasing delays for Gemini and Nominatim. Geocode cache table. Extraction cache by article + model + prompt version. Every LLM input and output logged. Batch processing. Re-try of failed geocodes. **Model-change warning:** tell the user when the model that answers differs from the configured one, or from the previous run (constitution rule 6). | 3 (cache lookups), 6 (retry, log, batch, pin model) | 001 | Planned |
-| 003 | Accuracy harness | Hand-labelled gold set format and scorer (per-field accuracy). Sanity checks: number appears in text, date not in future, totals add up. Per-event confidence. Review queue for low-confidence or very large numbers. Baseline score recorded. Run-to-run consistency per model (same article, N runs), used to choose the model. **Known defect to fix and measure:** `gemini-3.1-flash-lite` gives deaths = 0 for "no deaths have been reported" (live test S001-8.3 fails on it until then). | 4 | 001, 002 | Planned |
+| 002 | [Reliable & cheap external calls](002-reliable-calls/requirements.md) | Retries with increasing delays for Gemini and Nominatim. Geocode cache table. Extraction cache by article + model + prompt version. Every LLM input and output logged. Batch processing. Re-try of failed geocodes. **Model-change warning:** tell the user when the model that answers differs from the configured one, or from the previous run (constitution rule 6). | 3 (cache lookups), 6 (retry, log, batch, pin model) | 001 | **Done** |
+| 003 | Accuracy harness | Hand-labelled gold set format and scorer (per-field accuracy). Sanity checks: number appears in text, date not in future, totals add up. Per-event confidence. Review queue for low-confidence or very large numbers. Baseline score recorded. Run-to-run consistency per model (same article, N runs), used to choose the model. Record each model's listed dated version (`models.get(name).version`, a free call) with every request: the reply names only the model, so a silent update behind the same name goes unseen (spec 002 design §11). Re-extract stored articles with a new model or prompt version, reusing the LLM log. **Known defect to fix and measure:** `gemini-3.1-flash-lite` gives deaths = 0 for "no deaths have been reported" (live test S001-8.3 fails on it until then). | 4 | 001, 002 | Planned |
 | 004 | Location quality | Gazetteer of official boundaries (GADM, Census of India district codes). District matched by code, not spelling. Point-in-boundary check with flags. Roads and rivers stored as lines or areas. | 3 | 002 | Planned |
 | 005 | Merge duplicate reports into events | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. | 2 | 001, 004 | Planned |
 | 006 | Automatic ingestion | RSS, Google News, GDELT and ReliefWeb fetchers. Article text extraction. URL check before fetching. Language detection; local-language articles (Hindi, Bengali, Hebrew…) extracted directly. Runs on a schedule. | 1 | 002, 003, 005 | Planned |
@@ -37,10 +37,8 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 
 - Extend the LLM hazard list (cold wave for Delhi, glacial lake outburst flood, riverine vs
   coastal flood, mudslide, avalanche). Waits for spec 003 so the change can be measured.
-- Check whether Gemini accepts a *dated* model ID (its model list shows versions such as
-  `3.1-flash-lite-05-2026`). That would be closer to a real pin than a model name (spec 002).
-- Alembic migrations, once a real database exists that must be upgraded in place (expected
-  in spec 002).
+- *(from 002)* Retry `not_found` geocodes once spec 004's gazetteer can find what Nominatim
+  couldn't. `dtrack regeocode` only retries errors today.
 - *(from 001 verification → 004)* Set geocode precision from the **matched OSM object**, not the
   query. "Dhemaji" matched the district boundary but was labelled `local`.
 - *(from 001 verification → 004)* Spelling differences between the news and OSM ("Morigaon" in

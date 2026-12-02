@@ -1,7 +1,11 @@
-"""Database tables (spec 001, R4; design §2).
+"""Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache).
 
 articles 1─* reports *─1 events, and reports/events *─1 locations.
 A report is one event as one article describes it, so every number traces to one article.
+Each report also points at the llm_calls row whose answer it came from.
+
+A change here needs an Alembic migration (src/disaster_tracker/migrations/versions/).
+tests/test_migrations.py fails until the migrations and these models agree.
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     String,
     Text,
     UniqueConstraint,
@@ -23,6 +28,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def as_utc(value: datetime) -> datetime:
+    """SQLite gives back timestamps without their timezone. They were written as UTC (spec 002 §4)."""
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
 class Base(DeclarativeBase):
@@ -134,8 +144,58 @@ class Report(PlaceAndFigures, Base):
     llm_model: Mapped[str] = mapped_column(Text)
     prompt_version: Mapped[str] = mapped_column(String(20))
     extracted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # The LLM answer this report came from (S002-2.3). NULL for spec 001 reports. No database
+    # foreign key: adding one to an existing SQLite table means rebuilding it (spec 002 D6).
+    llm_call_id: Mapped[int | None] = mapped_column()
 
     article: Mapped[Article] = relationship(back_populates="reports")
     event: Mapped[Event] = relationship(back_populates="reports")
     location: Mapped[Location | None] = relationship()
     hazard: Mapped[HazardType] = relationship()
+
+
+class LLMCall(Base):
+    """One request to the LLM, retries included, saved as soon as it ends (S002-2.1, 2.2).
+
+    An `ok` row is also the stored answer for (fingerprint, requested model, prompt version),
+    so the same text is never paid for twice (S002-3.1).
+    """
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (
+        Index("ix_llm_calls_stored_answer", "article_fingerprint", "requested_model", "prompt_version", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Not a foreign key: the call is logged before the article exists, and kept if it never does.
+    article_fingerprint: Mapped[str] = mapped_column(String(64))
+    requested_model: Mapped[str] = mapped_column(Text)
+    served_model: Mapped[str | None] = mapped_column(Text)
+    prompt_version: Mapped[str] = mapped_column(String(20))
+    attempt: Mapped[int] = mapped_column()
+    status: Mapped[str] = mapped_column(String(10))               # ok / error / invalid
+    input_text: Mapped[str] = mapped_column(Text)
+    raw_output: Mapped[dict | None] = mapped_column(JSON)
+    events: Mapped[list | None] = mapped_column(JSON)
+    error: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int | None] = mapped_column()
+    output_tokens: Mapped[int | None] = mapped_column()
+    duration_ms: Mapped[int] = mapped_column()
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GeocodeCacheEntry(Base):
+    """Nominatim's whole answer to one query, empty answers included (S002-5.1)."""
+
+    __tablename__ = "geocode_cache"
+    # country_code is "" (not NULL) for "no country": NULL never equals NULL, so a unique
+    # constraint would let duplicate rows in (spec 002 design §4).
+    __table_args__ = (UniqueConstraint("geocoder", "query_key", "country_code", name="uq_geocode_cache_key"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    geocoder: Mapped[str] = mapped_column(String(20))
+    query: Mapped[str] = mapped_column(Text)                       # as first sent
+    query_key: Mapped[str] = mapped_column(Text)                   # normalize_text(query)
+    country_code: Mapped[str] = mapped_column(String(10))
+    hits: Mapped[list] = mapped_column(JSON)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

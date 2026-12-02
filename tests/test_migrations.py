@@ -1,0 +1,125 @@
+"""Spec 002, R8: databases are created at, or upgraded to, the current schema by Alembic."""
+
+from alembic import command
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import inspect, select, text
+
+from disaster_tracker.db import alembic_config, init_db, make_engine, session_factory
+from disaster_tracker.models import Article, Base, Report
+
+HEAD = ScriptDirectory.from_config(alembic_config()).get_current_head()
+
+
+def schema_differences(engine) -> list:
+    with engine.connect() as connection:
+        return compare_metadata(MigrationContext.configure(connection), Base.metadata)
+
+
+def revision(engine) -> str | None:
+    with engine.connect() as connection:
+        return MigrationContext.configure(connection).get_current_revision()
+
+
+def make_spec001_database(path):
+    """A database as spec 001 left it: its tables, no alembic_version, and one article with a report.
+
+    Migration 0001 is the spec 001 schema (checked against spec 001's models.py, commit 4ca9950,
+    during the spec 002 build). Dropping alembic_version afterwards gives what create_all made.
+    """
+    engine = make_engine(f"sqlite:///{path}")
+    with engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "0001")
+        connection.execute(text("DROP TABLE alembic_version"))
+        connection.execute(text("INSERT INTO hazard_types (code, label, glide_code) VALUES ('flood', 'Flood', 'FL')"))
+        connection.execute(text(
+            "INSERT INTO articles (id, text, fingerprint, ingested_at) "
+            "VALUES (1, 'Floods in Dhemaji', 'fp1', '2026-12-01 10:00:00')"))
+        connection.execute(text(
+            "INSERT INTO locations (id, geocoder, osm_type, osm_id, lat, lon, created_at) "
+            "VALUES (1, 'nominatim', 'relation', 101, 27.48, 94.58, '2026-12-01 10:00:00')"))
+        shared = ("country, is_current, summary, deaths", "'India', 1, 'Floods.', NULL")
+        connection.execute(text(
+            f"INSERT INTO events (id, hazard_code, location_id, created_at, updated_at, {shared[0]}) "
+            f"VALUES (1, 'flood', 1, '2026-12-01 10:00:00', '2026-12-01 10:00:00', {shared[1]})"))
+        connection.execute(text(
+            "INSERT INTO reports (id, article_id, event_id, location_id, hazard_code, search_names, geocode_status, "
+            f"llm_model, prompt_version, extracted_at, {shared[0]}) VALUES (1, 1, 1, 1, 'flood', '[]', 'matched', "
+            f"'gemini-2.5-flash', '001.1', '2026-12-01 10:00:00', {shared[1]})"))
+    return engine
+
+
+def test_running_every_migration_gives_the_schema_the_models_define(tmp_path):
+    """S002-8.2: migrations from an empty database end exactly at the models' schema; any drift fails here."""
+    engine = make_engine(f"sqlite:///{tmp_path / 'migrated.db'}")
+    with engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "head")
+    assert schema_differences(engine) == [], (
+        "models.py and the migrations disagree. After changing models.py, add a migration: "
+        'uv run alembic revision --autogenerate -m "spec NNN: what changed"')
+
+
+def test_a_spec001_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
+    """S002-8.1: a database made by spec 001 is upgraded to the current schema, and every row survives."""
+    engine = make_spec001_database(tmp_path / "old.db")
+    assert "alembic_version" not in inspect(engine).get_table_names()
+
+    init_db(engine)
+
+    assert revision(engine) == HEAD
+    assert schema_differences(engine) == []
+    with session_factory(engine)() as s:
+        article = s.scalars(select(Article)).one()
+        report = s.scalars(select(Report)).one()
+        assert (article.id, article.text, article.fingerprint) == (1, "Floods in Dhemaji", "fp1")
+        assert (report.article_id, report.llm_model, report.deaths, report.location.osm_id) == (
+            1, "gemini-2.5-flash", None, 101)
+        assert report.llm_call_id is None          # spec 001 reports have no logged call to point to
+
+
+def test_a_new_database_is_created_at_the_latest_revision(tmp_path):
+    """S002-8.3: a database file that doesn't exist yet is created at the current schema and stamped."""
+    path = tmp_path / "new" / "fresh.db"
+    assert not path.exists()
+    engine = make_engine(f"sqlite:///{path}")
+    init_db(engine)
+    assert path.exists()
+    assert revision(engine) == HEAD
+    assert schema_differences(engine) == []
+
+
+def test_upgrading_an_up_to_date_database_changes_nothing(tmp_path):
+    """S002-8.1: opening a current database again runs no migration and keeps the data."""
+    engine = make_spec001_database(tmp_path / "old.db")
+    init_db(engine)
+    init_db(engine)
+    assert revision(engine) == HEAD
+    with session_factory(engine)() as s:
+        assert s.scalar(select(Article.text)) == "Floods in Dhemaji"
+
+
+def test_a_database_that_is_not_ours_is_refused(tmp_path):
+    """S002-8.1: an unrelated database is not stamped or changed; the user gets a plain message."""
+    import pytest
+
+    from disaster_tracker.db import DatabaseError
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'other.db'}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE invoices (id INTEGER PRIMARY KEY)"))
+    with pytest.raises(DatabaseError, match="none of ours"):
+        init_db(engine)
+    assert inspect(engine).get_table_names() == ["invoices"]
+
+
+def test_downgrade_and_upgrade_round_trip(tmp_path):
+    """Design §7: each migration can be undone, so a bad one can be rolled back."""
+    engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
+    with engine.begin() as connection:
+        config = alembic_config(connection)
+        command.upgrade(config, "head")
+        command.downgrade(config, "base")
+        assert set(inspect(connection).get_table_names()) == {"alembic_version"}
+        command.upgrade(config, "head")
+    assert schema_differences(engine) == []

@@ -93,7 +93,7 @@ that later specs can extend.
 
 ### R4: Data model
 
-- **S001-4.1** THE SYSTEM SHALL keep its data in four tables (`articles`, `reports`, `events`,
+- **S001-4.1** *(superseded by S002-8.4)* THE SYSTEM SHALL keep its data in four tables (`articles`, `reports`, `events`,
   `locations`) plus a `hazard_types` lookup table.
 - **S001-4.2** WHEN a report is saved, THE SYSTEM SHALL link it to exactly one article and
   one event. The figures (deaths, displaced, shelters damaged) are stored on the report, as the
