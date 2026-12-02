@@ -9,7 +9,10 @@ from pathlib import Path
 
 from dotenv import dotenv_values, find_dotenv
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+# Chosen 2026-12-03 (spec 001 design, amendment A1): it answers as itself and gave identical
+# output on repeated runs. "gemini-2.5-flash" is now answered by gemini-3.5-flash-lite, which
+# ignores temperature. The model that really answered is recorded on every report anyway.
+DEFAULT_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 DEFAULT_USER_AGENT = "disaster-tracker/0.1 (spec-driven learning project)"
 

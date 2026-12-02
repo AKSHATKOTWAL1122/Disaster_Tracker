@@ -62,8 +62,12 @@ all matched (Dhemaji `relation 2026407`, Morigaon `node 567383141`, Haflong `rel
 The GeoJSON has 3 features in `[lon, lat]`. The database has 1 article, 3 reports, 3 events and
 3 locations. Re-running reported "Already processed: … article #1".
 
-**Not yet run: S001-8.3 (live Gemini).** It needs a key. Run it with `uv run pytest -m live` after
-putting `GOOGLE_API_KEY` in `.env`.
+**S001-8.3 (live Gemini), run 2026-12-03 after the key was added:**
+- On `gemini-2.5-flash`: **passed**. But the API reported that `gemini-3.5-flash-lite` answered,
+  and a second run gave Morigaon deaths = 0. This led to [amendment A1](design.md#11-amendments).
+- On the new default `gemini-3.1-flash-lite`: every check passes except Morigaon `deaths is None`
+  (got `0`). This is a known defect, left failing until spec 003 fixes the prompt. The check now
+  runs last, so it doesn't hide the others.
 
 **Findings passed on to later specs:**
 - *Precision label (spec 004):* "Dhemaji" matched the **district boundary** but is labelled

@@ -41,10 +41,14 @@ def structured_output(model_name: str | None) -> dict:
 
 
 def test_records_the_model_the_api_says_it_served():
-    """S001-2.3: the model name comes from the API's response metadata, plus the prompt version."""
-    runnable = FakeRunnable(structured_output("gemini-2.5-flash-001"))
+    """S001-2.3: the model name comes from the API's response metadata, plus the prompt version.
+
+    The real case from 2026-12-03: asking for gemini-2.5-flash, Google answered with
+    gemini-3.5-flash-lite. The report must say what really answered.
+    """
+    runnable = FakeRunnable(structured_output("gemini-3.5-flash-lite"))
     result = GeminiExtractor("gemini-2.5-flash", "key", runnable=runnable).extract("article text")
-    assert result.model == "gemini-2.5-flash-001"
+    assert result.model == "gemini-3.5-flash-lite"
     assert result.prompt_version == PROMPT_VERSION
     assert [e.place for e in result.events] == ["Dhemaji"]
     assert runnable.received == [[("system", SYSTEM_PROMPT), ("human", "article text")]]

@@ -42,6 +42,14 @@ requirements list the old AC IDs it **supersedes**. Mark those ACs in the old sp
 `(superseded by S00X-…)` and leave their text alone. Tests for superseded ACs move to
 the new IDs.
 
+## Correcting a finished spec
+
+Some changes don't alter any acceptance criterion: a fact in the design turns out to be wrong,
+or a default value changes. These go in an **Amendments** section at the end of the spec's
+`design.md`, numbered A1, A2, and so on. Each one says what was wrong, gives the evidence, and
+lists what changed. The wrong text stays visible, struck through, with a link to the amendment.
+Changes to the constitution are logged the same way, in its own Amendments table.
+
 ## Running the checks
 
 ```bash

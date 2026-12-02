@@ -28,8 +28,12 @@ def test_assam_sample_end_to_end(tmp_path):
     events = [o.event for o in result.outcomes]
     assert sorted(e.event_type for e in events) == ["flood", "flood", "landslide"]
     morigaon = next(e for e in events if "Morigaon" in f"{e.place} {e.district}")
-    assert morigaon.deaths is None, "'no deaths have been reported' must not become 0"
     assert morigaon.displaced == 8500
     assert all(o.geocode.status == "matched" for o in result.outcomes), [
         (o.event.place, o.geocode.status, o.geocode.error) for o in result.outcomes]
     assert result.model and "gemini" in result.model, "the served model version must be recorded"
+    # Checked last on purpose. Known defect (spec 001 design, amendment A1): gemini-3.1-flash-lite
+    # returns 0 here. Left failing until spec 003 fixes the prompt and measures the fix.
+    assert morigaon.deaths is None, (
+        f"'no deaths have been reported' must not become 0 (got {morigaon.deaths!r} from {result.model}). "
+        "Known defect, see spec 001 design amendment A1 / roadmap spec 003.")

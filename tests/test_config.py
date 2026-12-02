@@ -9,7 +9,7 @@ def test_defaults_need_nothing_but_the_key():
     """S001-2.1: every setting except the API key has a default."""
     s = load_settings(env={})
     assert s.google_api_key is None
-    assert s.llm_model == DEFAULT_MODEL == "gemini-2.5-flash"
+    assert s.llm_model == DEFAULT_MODEL == "gemini-3.1-flash-lite"
     assert s.database_url == f"sqlite:///{Path('data') / 'disaster_tracker.db'}"
     assert s.geojson_path == Path("data") / "disaster_events.geojson"
     assert s.nominatim_url == "https://nominatim.openstreetmap.org/search"

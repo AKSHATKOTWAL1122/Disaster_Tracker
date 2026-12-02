@@ -26,9 +26,14 @@ file, and the amendment must say why.
 
 ## Engineering principles
 
-6. **Reproducible extractions.** The LLM model is pinned in config, and moving aliases
-   such as `*-latest` are refused. Every report records the exact model that produced it
-   and the prompt version, so numbers can be compared across runs.
+6. **Record what actually ran. A model name is a request, not a guarantee.** Providers
+   answer some model names with a different model (amendment C1). So:
+   - moving aliases such as `*-latest` are refused;
+   - every report records the model the API says *answered*, plus the prompt version;
+   - when the answering model differs from the one asked for, or changes between runs, the
+     user is told (spec 002);
+   - the model is chosen by measured accuracy and run-to-run consistency (spec 003), never
+     trusted because of its name or a `temperature=0` setting.
 
 7. **Never pay twice.** An article that has already been processed is not sent to the LLM
    again with the same model and prompt version.
@@ -65,3 +70,9 @@ file, and the amendment must say why.
 | Map output | GeoJSON (EPSG:4326) for QGIS |
 | Tests | `pytest`; lint with `ruff` |
 | Secrets | `.env` in the project folder (git-ignored); `.env.example` is committed |
+
+## Amendments
+
+| # | Date | Rule | Change | Why |
+|---|---|---|---|---|
+| C1 | 2026-12-03 | 6 | "The model is pinned in config" became "a model name is a request, not a guarantee": record the answering model, warn on change, choose by measurement | Google answers `gemini-2.5-flash` with `gemini-3.5-flash-lite` (from 2026-12-01), and `gemini-3.5-flash` with `gemini-3.6-flash`. Both ignore `temperature=0`. The same article gave Morigaon deaths `None` on one run and `0` on the next. Evidence: spec 001 design, amendment A1 |

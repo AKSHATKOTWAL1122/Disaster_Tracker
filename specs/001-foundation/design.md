@@ -201,7 +201,7 @@ SearchFn = Callable[[str, str | None], list[dict]]          # (query, country_co
 | env var | default | |
 |---|---|---|
 | `GOOGLE_API_KEY` | none | needed only by `dtrack ingest` |
-| `DT_LLM_MODEL` | `gemini-2.5-flash` | refused if it contains `latest` |
+| `DT_LLM_MODEL` | `gemini-3.1-flash-lite` (was `gemini-2.5-flash`, see [A1](#a1-2026-12-03-model-names-are-not-pins)) | refused if it contains `latest` |
 | `DT_DATA_DIR` | `./data` | holds the database and GeoJSON by default |
 | `DT_DATABASE_URL` | `sqlite:///<data dir>/disaster_tracker.db` | any SQLAlchemy URL |
 | `DT_GEOJSON_PATH` | `<data dir>/disaster_events.geojson` | |
@@ -211,8 +211,11 @@ SearchFn = Callable[[str, str | None], list[dict]]          # (query, country_co
 The `.env` file is found by searching upward from the current folder. Real environment
 variables override `.env` values.
 
-`gemini-2.5-flash` is a *stable* model code: Google's stable codes don't change behind your
-back. The `-latest` aliases do, which is why they are refused.
+~~`gemini-2.5-flash` is a *stable* model code: Google's stable codes don't change behind your
+back.~~ **Wrong, see [A1](#a1-2026-12-03-model-names-are-not-pins).** Google answers some model
+names with a different model. The `-latest` aliases are still refused, because they change by
+design. But no name is a guarantee, which is why each report records the model that really
+answered (S001-2.3).
 
 ## 8. GeoJSON (R7)
 
@@ -245,3 +248,44 @@ CLI can be tested end to end offline.
 | D6 | Tables created with `create_all`, no migration tool yet | No existing database to upgrade. The old script's `.db` isn't in this folder | 002 |
 | D7 | `argparse`, not a CLI framework | One fewer dependency for two commands | — |
 | D8 | Tests block real network connections in an autouse fixture | Proves S001-8.1 on every run, not just by convention | — |
+
+## 11. Amendments
+
+Factual corrections and changed defaults made after this spec was Done. No acceptance
+criterion changed. See [specs/README.md](../README.md#correcting-a-finished-spec).
+
+### A1 (2026-12-03): model names are not pins
+
+**What was wrong.** §7 said `gemini-2.5-flash` was a stable model code that wouldn't change.
+From 2026-12-01, Google answers `gemini-2.5-flash` with `gemini-3.5-flash-lite`. The installed
+`langchain-google-genai` 4.5.4 documents this reroute (`_REROUTED_GEMINI_25_MODELS`), and the
+API's own response confirmed it. That model uses fixed sampling, so the library drops
+`temperature=0`.
+
+**Evidence.** The first live run (S001-8.3) passed. The test checked the served model only
+loosely, so it didn't notice the reroute. A CLI run straight afterwards gave Morigaon deaths =
+`0`, though the article says "no deaths have been reported". A side-by-side run, Assam sample,
+extraction only, 3 runs per model:
+
+| Model asked for | Model that answered | Same answer all 3 runs | Morigaon deaths |
+|---|---|---|---|
+| `gemini-2.5-flash` | gemini-3.5-flash-lite | no | 0, None, 0 |
+| `gemini-3.5-flash` | gemini-3.6-flash *(a reroute the library doesn't list)* | no | None ×3 |
+| `gemini-3.1-flash-lite` | gemini-3.1-flash-lite | yes | 0 ×3 |
+
+**Changes.**
+1. The default model is now `gemini-3.1-flash-lite`: the only one that answered as itself and
+   gave identical answers. Its error (0 for "no deaths reported") is the same on every run, so
+   a prompt change can fix it and spec 003 can measure the fix. A random error can't be fixed
+   that way.
+2. Constitution rule 6 is reworded: a model name is a request, not a guarantee (constitution
+   amendment C1).
+3. Spec 002 will warn when the model that answers differs from the configured one, or from the
+   previous run.
+
+**Known defect left open.** With the new default, the live test (S001-8.3) fails on its
+Morigaon `deaths is None` check. That is the real behaviour, and it is left failing on purpose
+until spec 003 fixes the prompt and measures the fix.
+
+Three runs of one article is thin evidence. The real model choice comes from spec 003's
+measured accuracy and consistency.
