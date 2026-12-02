@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Secrets
+.env
+
+# Local data (rebuilt by the pipeline; never commit real databases)
+data/
+*.db
+*.db-journal
+*.geojson
+!tests/fixtures/**/*.geojson
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
