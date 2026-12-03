@@ -1,12 +1,15 @@
-"""`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; design §9).
+"""`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7).
 
     dtrack ingest [FILE|-] [--url URL] [--title T] [--outlet NAME] [--published YYYY-MM-DD]
     dtrack batch PATH [PATH ...] [--stop-after N]
     dtrack regeocode
     dtrack export
+    dtrack eval [--gold DIR] [--model NAME ...] [--runs N] [--out FILE] [--compare FILE]
+    dtrack review [--accept ID ...] [--reject ID ...]
+    dtrack reextract [--dry-run]
 
 Exit codes: 0 success (a duplicate counts as success), 1 the LLM or database failed (for a
-batch: any article not saved), 2 bad input or configuration, 130 batch interrupted.
+batch or reextract: any article not done), 2 bad input or configuration, 130 interrupted.
 """
 
 from __future__ import annotations
@@ -20,17 +23,31 @@ from pathlib import Path
 from sqlalchemy.orm import Session, sessionmaker
 
 from disaster_tracker.batch import DEFAULT_STOP_AFTER, BatchItem, BatchSummary, ItemResult, read_items, run_batch
-from disaster_tracker.config import ConfigError, Settings, load_settings
+from disaster_tracker.config import ConfigError, Settings, check_model_is_pinned, load_settings
 from disaster_tracker.db import DatabaseError, init_db, make_engine, session_factory
+from disaster_tracker.evaluate import (
+    DEFAULT_RUNS,
+    DEFAULT_SCORES_DIR,
+    compare,
+    default_out_path,
+    load_score_file,
+    plan,
+    report,
+    run_eval,
+    write_score_file,
+)
 from disaster_tracker.export import export_geojson
 from disaster_tracker.extract import Extractor, GeminiExtractor
 from disaster_tracker.geocache import CachedSearch
 from disaster_tracker.geocode import NominatimClient, SearchFn
+from disaster_tracker.gold import DEFAULT_GOLD_DIR, GoldError, load_gold
 from disaster_tracker.hazards import hazard
 from disaster_tracker.llm_calls import LoggedExtractor
-from disaster_tracker.pipeline import ArticleMeta, EmptyArticleError, IngestResult, ingest_article
+from disaster_tracker.pipeline import ArticleMeta, EmptyArticleError, IngestResult, ReportOutcome, ingest_article
+from disaster_tracker.reextract import Planned, Reextracted, outdated, reextract_article, run_reextract
 from disaster_tracker.regeocode import regeocode_failed
 from disaster_tracker.retry import describe
+from disaster_tracker.review import ACCEPTED, REJECTED, UnknownReports, decide, pending_reports
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
 
@@ -56,6 +73,27 @@ def _build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("regeocode", help="geocode again the reports whose geocoding failed with an error")
     commands.add_parser("export", help="rebuild the GeoJSON map layer from the database")
+
+    evaluate = commands.add_parser(
+        "eval", help="score the LLM against the gold set: accuracy and consistency per model")
+    evaluate.add_argument("--gold", type=Path, default=DEFAULT_GOLD_DIR, metavar="DIR",
+                          help=f"gold set folder (default {DEFAULT_GOLD_DIR})")
+    evaluate.add_argument("--model", action="append", metavar="NAME",
+                          help="model to score; repeat for several (default: the configured model)")
+    evaluate.add_argument("--runs", type=int, default=DEFAULT_RUNS, metavar="N",
+                          help=f"answers per article and model (default {DEFAULT_RUNS})")
+    evaluate.add_argument("--out", type=Path, metavar="FILE",
+                          help=f"score file to write (default {DEFAULT_SCORES_DIR}/DATE_prompt-VERSION.json)")
+    evaluate.add_argument("--compare", type=Path, metavar="FILE", help="an earlier score file to compare with")
+
+    review = commands.add_parser("review", help="list doubtful reports, or accept or reject them")
+    review.add_argument("--accept", type=int, nargs="+", default=[], metavar="ID", help="keep on the map")
+    review.add_argument("--reject", type=int, nargs="+", default=[], metavar="ID",
+                        help="take off the map (kept in the database)")
+
+    reextract = commands.add_parser(
+        "reextract", help="re-extract stored articles whose answer came from another model or prompt version")
+    reextract.add_argument("--dry-run", action="store_true", help="list what would be re-extracted; change nothing")
     return parser
 
 
@@ -77,26 +115,37 @@ def _print_result(result: IngestResult) -> None:
               "Nothing was sent to the LLM and nothing new was saved.")
         return
 
+    version = f" ({result.model_version})" if result.model_version else ""
     print(f"\nFound {len(result.outcomes)} event(s) in article #{result.article_id} "
-          f"(model {result.model}, prompt {result.prompt_version})")
+          f"(model {result.model}{version}, prompt {result.prompt_version})")
     if result.cached:
         print("The LLM answer was a stored one from an earlier run: no request was made.")
     for outcome in result.outcomes:
-        e, geo = outcome.event, outcome.geocode
-        h = hazard(e.event_type)
-        codes = f"GLIDE {h.glide_code}" + (f", EM-DAT {h.emdat_key}" if h.emdat_key else "")
-        where = ", ".join(p for p in [e.landmark, e.place, e.district, e.state, e.country] if p)
-        old = "" if e.is_current_event else "  [OLD EVENT - not mapped]"
-        print(f"\n- {e.event_type} [{codes}] | {where} | {e.date}{old}")
-        print(f"  deaths: {e.deaths} | displaced: {e.displaced} | shelters damaged: {e.shelters_damaged}")
-        if geo.match:
-            m = geo.match
-            print(f"  coords: {m.lat}, {m.lon}  (matched: {m.geocoded_from}, precision: {m.precision})")
-        elif geo.status == "error":
-            print(f"  coords: GEOCODING ERROR, saved without a point ({geo.error})")
-        else:
-            print("  coords: NOT FOUND (saved without a point)")
-        print(f"  {e.summary}")
+        _print_outcome(outcome)
+    if pending := sum(1 for o in result.outcomes if o.review_status == "pending"):
+        print(f"\n{pending} event(s) need a look: run `dtrack review`.")
+
+
+def _print_outcome(outcome: ReportOutcome) -> None:
+    e, geo = outcome.event, outcome.geocode
+    h = hazard(e.event_type)
+    codes = f"GLIDE {h.glide_code}" + (f", EM-DAT {h.emdat_key}" if h.emdat_key else "")
+    where = ", ".join(p for p in [e.landmark, e.place, e.district, e.state, e.country] if p)
+    old = "" if e.is_current_event else "  [OLD EVENT - not mapped]"
+    print(f"\n- {e.event_type} [{codes}] | {where} | {e.date}{old}")
+    print(f"  deaths: {e.deaths} | displaced: {e.displaced} | shelters damaged: {e.shelters_damaged}")
+    if geo.match:
+        m = geo.match
+        print(f"  coords: {m.lat}, {m.lon}  (matched: {m.geocoded_from}, precision: {m.precision})")
+    elif geo.status == "error":
+        print(f"  coords: GEOCODING ERROR, saved without a point ({geo.error})")
+    else:
+        print("  coords: NOT FOUND (saved without a point)")
+    print(f"  {e.summary}")
+    review = "  (needs review)" if outcome.review_status == "pending" else ""
+    print(f"  confidence: {outcome.confidence}{review}")
+    for flag in outcome.flags:
+        print(f"    ! {flag.message}")
 
 
 def _print_item(done: ItemResult) -> None:
@@ -104,7 +153,10 @@ def _print_item(done: ItemResult) -> None:
     r = done.result
     if done.status == "saved" and r is not None:
         reused = " (stored LLM answer, no request)" if r.cached else ""
-        print(f"{head} saved as article #{r.article_id}, {len(r.outcomes)} event(s), {done.mapped} mapped{reused}")
+        pending = sum(1 for o in r.outcomes if o.review_status == "pending")
+        review = f", {pending} to review" if pending else ""
+        print(f"{head} saved as article #{r.article_id}, {len(r.outcomes)} event(s), {done.mapped} mapped"
+              f"{reused}{review}")
     elif done.status == "duplicate" and r is not None:
         print(f"{head} already processed (article #{r.article_id})")
     elif done.status == "bad_input":
@@ -161,6 +213,12 @@ def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
         return _regeocode(settings, sessions, search, sleep)
     if args.command == "batch":
         return _batch(args, settings, sessions, extractor, search, sleep)
+    if args.command == "eval":
+        return _eval(args, settings, sessions, extractor, sleep)
+    if args.command == "review":
+        return _review(args, settings, sessions)
+    if args.command == "reextract":
+        return _reextract(args, settings, sessions, extractor, search, sleep)
     return _ingest(args, settings, sessions, extractor, search, sleep)
 
 
@@ -249,6 +307,133 @@ def _regeocode(settings: Settings, sessions: sessionmaker[Session], search: Sear
     print(f"\n{len(outcomes)} report(s) with a geocoding error: {fixed} fixed, {not_found} not found, "
           f"{failing} still failing. {count} current mapped event(s) in {settings.geojson_path}")
     return EXIT_OK if failing == 0 else EXIT_FAILED
+
+
+# ------------------------------------------------------------------------ spec 003 ----
+
+def _eval(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session],
+          extractor: Extractor | None, sleep: Sleep | None) -> int:
+    """S003-4.1–4.7: score each model against the gold set and record the score."""
+    models = args.model or [settings.llm_model]
+    try:
+        gold = load_gold(args.gold)
+        for model in models:
+            check_model_is_pinned(model)
+        if args.runs < 1:
+            raise ConfigError("--runs must be 1 or more")
+        previous = load_score_file(args.compare) if args.compare else None
+    except (GoldError, ConfigError, OSError, ValueError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+
+    missing = plan(sessions, gold, models, args.runs)
+    wanted = len(gold.articles) * args.runs * len(models)
+    print(f"{len(gold.articles)} articles × {args.runs} run(s) × {len(models)} model(s) = {wanted} answers: "
+          f"{wanted - sum(missing.values())} stored, {sum(missing.values())} to request.")
+
+    def make_extractor(model: str) -> LoggedExtractor:
+        inner = extractor if extractor is not None else GeminiExtractor(model, settings.require_api_key())
+        return LoggedExtractor(inner, sessions, requested_model=model, sleep=sleep)
+
+    try:
+        record = run_eval(sessions, gold, models, args.runs, make_extractor, missing)
+    except ConfigError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+    except Exception as err:
+        print(f"error: a request failed, so no score was written. The answers received are kept in the log, "
+              f"so running the same command again doesn't pay for them. ({describe(err)})", file=sys.stderr)
+        return EXIT_FAILED
+
+    out = args.out or default_out_path(DEFAULT_SCORES_DIR, date.today())
+    write_score_file(out, record)
+    print("\n".join(report(record)))
+    if previous is not None:
+        print("\n" + "\n".join(compare(previous, record)))
+    print(f"\nScore written to {out}")
+    return EXIT_OK
+
+
+def _review(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """S003-6.3, 6.4: list the queue, or accept / reject reports."""
+    if args.accept or args.reject:
+        if both := sorted(set(args.accept) & set(args.reject)):
+            print(f"error: report {', '.join(map(str, both))} can't be both accepted and rejected", file=sys.stderr)
+            return EXIT_USAGE
+        try:
+            decide(sessions, {**dict.fromkeys(args.accept, ACCEPTED), **dict.fromkeys(args.reject, REJECTED)})
+        except UnknownReports as err:
+            print(f"error: {err}", file=sys.stderr)
+            return EXIT_USAGE
+        count = export_geojson(sessions, settings.geojson_path)
+        for ids, word in ((args.accept, "accepted"), (args.reject, "rejected (off the map, kept in the database)")):
+            if ids:
+                print(f"Report(s) {', '.join(map(str, ids))} {word}.")
+        print(f"{count} current mapped event(s) in {settings.geojson_path}")
+        return EXIT_OK
+
+    queue = pending_reports(sessions)
+    for item in queue:
+        where = f" | {item.url}" if item.url else ""
+        print(f"\nreport #{item.report_id} (article #{item.article_id}{where})")
+        print(f"  {item.hazard} | {item.where} | {item.date}")
+        print("  " + " | ".join(f"{k}: {v}" for k, v in item.figures.items()))
+        print(f"  confidence: {item.confidence}")
+        for message in item.messages:
+            print(f"    ! {message}")
+        for sentence in item.sentences:
+            print(f"  > {sentence}")
+    print(f"\n{len(queue)} report(s) to review." + (
+        " Keep one on the map with `dtrack review --accept ID`, or take it off with `dtrack review --reject ID`."
+        if queue else ""))
+    return EXIT_OK
+
+
+def _reextract(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session],
+               extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None) -> int:
+    """S003-7.1–7.5: bring stored articles up to the configured model and prompt."""
+    from disaster_tracker.extract import PROMPT_VERSION
+
+    planned, up_to_date = outdated(sessions, settings.llm_model)
+    target = f"{settings.llm_model}, prompt {PROMPT_VERSION}"
+    if args.dry_run or not planned:
+        for p in planned:
+            stored = "stored answer" if p.stored else "needs a request"
+            print(f"article #{p.article_id}: was {p.was} ({stored})")
+        requests = sum(1 for p in planned if not p.stored)
+        print(f"\n{len(planned)} article(s) to re-extract with {target} ({requests} need a new request); "
+              f"{up_to_date} already up to date.")
+        return EXIT_OK
+
+    try:
+        logged, cached_search = _services(settings, sessions, extractor, search, sleep)
+    except ConfigError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+
+    def one(article_id: int) -> Reextracted:
+        return reextract_article(sessions, article_id, extractor=logged, search=cached_search)
+
+    def done(number: int, r: Reextracted) -> None:
+        reused = " (stored answer, no request)" if r.cached else ""
+        print(f"[{number}/{len(planned)}] article #{r.article_id}: {len(r.outcomes)} event(s){reused}")
+        for line in r.changes or ["no figure changed"]:
+            print(f"    {line}")
+
+    def failed(number: int, p: Planned, error: str) -> None:
+        print(f"[{number}/{len(planned)}] article #{p.article_id}: FAILED, left as it was: {error}")
+
+    summary = run_reextract(planned, one, on_done=done, on_failed=failed, on_warning=_warn)
+    count = export_geojson(sessions, settings.geojson_path)
+    print(f"\n{summary.done} re-extracted with {target}, {up_to_date} already up to date, {summary.failed} failed, "
+          f"{summary.not_attempted} not attempted. {count} current mapped event(s) in {settings.geojson_path}")
+    if summary.stopped:
+        print("Stopped after 3 failures in a row: the LLM or the database looks unavailable. Run it again later: "
+              "finished articles are skipped.", file=sys.stderr)
+    if summary.interrupted:
+        print("Interrupted. Finished articles are kept; run it again to do the rest.", file=sys.stderr)
+        return EXIT_INTERRUPTED
+    return EXIT_OK if summary.failed == 0 and summary.not_attempted == 0 else EXIT_FAILED
 
 
 if __name__ == "__main__":

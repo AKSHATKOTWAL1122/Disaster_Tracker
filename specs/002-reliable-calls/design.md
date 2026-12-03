@@ -58,7 +58,7 @@ carries a server hint, wait `max(backoff, hint)`. If the hint is over `max_delay
 
 | Source | Retried | Not retried |
 |---|---|---|
-| Gemini via `langchain-google-genai` | any error with `is_retryable = True`. The library sets this on rate limit (429), server error (5xx), timeout and connection errors. Also `httpx.TransportError`, `TimeoutError` and `ConnectionError`, because network failures reach us unwrapped | 400, 401, 403, 404, context overflow, `ExtractionError` (answer doesn't fit the schema) |
+| Gemini via `langchain-google-genai` | any error with `is_retryable = True`. The library sets this on rate limit (429), server error (5xx), timeout and connection errors. Also `httpx.TransportError` and, since [A1](#a1-2026-12-03-gemini-requests-had-no-time-limit-and-real-timeouts-were-not-retried), `httpx2.TransportError`, `TimeoutError` and `ConnectionError`, because network failures reach us unwrapped | 400, 401, 403, 404, context overflow, `ExtractionError` (answer doesn't fit the schema) |
 | Nominatim via `urllib` | `HTTPError` 408, 429, 500, 502, 503, 504; `URLError` (DNS or connection failure); `TimeoutError`; `ConnectionError` | other `HTTPError`s, mainly 403 (blocked); bad JSON |
 
 **Server hints:** the `Retry-After` header (seconds form; the date form is ignored and the
@@ -325,3 +325,34 @@ the model behind that name with a new dated version, the warnings in this spec (
 would not notice. The model list does show the version (`models.get(name).version`, a free call).
 Recording it with each request would catch that case. That is noted in the roadmap for spec 003,
 whose consistency runs are where a silent change would show up first.
+
+## 12. Amendments
+
+Factual corrections made after this spec was Done. No acceptance criterion changed. See
+[specs/README.md](../README.md#correcting-a-finished-spec).
+
+### A1 (2026-12-03): Gemini requests had no time limit, and real timeouts were not retried
+
+**What was wrong.** S002-1.1 retries timeouts, and §2 said network failures arrive as
+`httpx.TransportError`. Two facts made that untrue with the real library:
+
+1. `ChatGoogleGenerativeAI` defaults to `timeout=None`. A stalled connection never times out, so
+   there was nothing to retry: the request waited forever.
+2. The installed `google-genai` sends requests through **`httpx2`**, a renamed copy of `httpx`,
+   when it is installed (it is, as a dependency). Its errors are `httpx2.ConnectTimeout`,
+   `httpx2.ReadTimeout` and so on, and `httpx2.TransportError` is not `httpx.TransportError`. So
+   a real timeout counted as permanent and was not retried.
+
+The offline tests used Python's own `TimeoutError` and `httpx` errors, so they passed.
+
+**Evidence.** During spec 003's verification, `dtrack eval` stopped on one Gemini request for
+23 minutes with no CPU use and no log row. A request made with `timeout=0.05` raised
+`httpx2.ConnectTimeout`, and `is_transient_llm_error` returned `False` for it.
+
+**Changes.**
+1. `GeminiExtractor` sets `timeout=LLM_TIMEOUT_SECONDS` (120 s). Replies take seconds; the
+   slowest model measured averaged under a minute.
+2. `_is_network_failure` accepts `httpx2.TransportError` as well as `httpx.TransportError`.
+   After the fix, the same real timeout (`httpx2.ReadTimeout`) is transient.
+3. New tests: `test_every_request_has_a_time_limit` and three `httpx2` cases in
+   `test_transient_gemini_errors_are_retried`, both under S002-1.1.

@@ -1,0 +1,66 @@
+{
+  "source": "synthetic",
+  "note": "The legacy script's sample. Three places in one article; 'no deaths have been reported' in Morigaon is null, not 0.",
+  "published": "2025-07-04",
+  "covers": [
+    "multi-event",
+    "null-not-zero"
+  ],
+  "events": [
+    {
+      "label": "Dhemaji",
+      "event_type": "flood",
+      "place": [
+        "Dhemaji",
+        null
+      ],
+      "district": "Dhemaji",
+      "state": "Assam",
+      "country_code": "in",
+      "date": [
+        "2025-07-04",
+        "2025-07"
+      ],
+      "deaths": 6,
+      "displaced": 12000,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Morigaon",
+      "event_type": "flood",
+      "landmark": [
+        null,
+        "Brahmaputra"
+      ],
+      "place": [
+        "Morigaon",
+        null
+      ],
+      "district": "Morigaon",
+      "state": "Assam",
+      "country_code": "in",
+      "date": [
+        "2025-07-04",
+        "2025-07"
+      ],
+      "deaths": null,
+      "displaced": 8500,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Haflong",
+      "event_type": "landslide",
+      "place": "Haflong",
+      "district": "Dima Hasao",
+      "state": "Assam",
+      "country_code": "in",
+      "date": "2025-07-03",
+      "deaths": 3,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

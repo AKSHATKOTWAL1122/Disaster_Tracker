@@ -137,7 +137,7 @@ that later specs can extend.
 
 ### R7: GeoJSON export for QGIS
 
-- **S001-7.1** THE SYSTEM SHALL export one Point feature per event that is current and has
+- **S001-7.1** *(superseded by S003-6.5)* THE SYSTEM SHALL export one Point feature per event that is current and has
   coordinates. Coordinates SHALL be in `[longitude, latitude]` order (EPSG:4326).
 - **S001-7.2** THE SYSTEM SHALL keep every property name the old export used: `id`, `event_type`,
   `landmark`, `place`, `district`, `state`, `country`, `country_code`, `date`, `deaths`,

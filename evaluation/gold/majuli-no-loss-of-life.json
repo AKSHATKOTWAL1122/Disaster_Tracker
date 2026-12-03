@@ -1,0 +1,30 @@
+{
+  "source": "synthetic",
+  "note": "'No loss of life has been reported so far' is null. 'Affected' is not 'displaced': null.",
+  "published": "2026-06-02",
+  "covers": [
+    "null-not-zero"
+  ],
+  "events": [
+    {
+      "label": "Majuli",
+      "event_type": "flood",
+      "landmark": [
+        null,
+        "Brahmaputra"
+      ],
+      "place": [
+        null,
+        "Majuli"
+      ],
+      "district": "Majuli",
+      "state": "Assam",
+      "country_code": "in",
+      "date": "2026-06-02",
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

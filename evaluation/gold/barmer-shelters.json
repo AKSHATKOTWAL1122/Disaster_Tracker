@@ -1,0 +1,33 @@
+{
+  "source": "synthetic",
+  "note": "2,300 houses are shelters damaged, not people displaced. No count of displaced people is given: null.",
+  "published": "2025-08-25",
+  "covers": [
+    "people-not-shelters",
+    "people-not-families",
+    "null-not-zero",
+    "number-words"
+  ],
+  "events": [
+    {
+      "label": "Barmer",
+      "event_type": "flash_flood",
+      "place": [
+        null,
+        "Barmer"
+      ],
+      "district": "Barmer",
+      "state": "Rajasthan",
+      "country_code": "in",
+      "date": [
+        "2025-08-25",
+        "2025-08-24",
+        "2025-08"
+      ],
+      "deaths": 2,
+      "displaced": null,
+      "shelters_damaged": 2300,
+      "is_current_event": true
+    }
+  ]
+}

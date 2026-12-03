@@ -109,3 +109,27 @@ def test_a_second_run_sends_nothing_to_gemini_or_nominatim(tmp_path, live_settin
     assert [o.geocode.status for o in again.outcomes] == [o.geocode.status for o in first.outcomes]
     with sessions() as s:
         assert len(s.scalars(select(LLMCall)).all()) == 1
+
+
+# ------------------------------------------------------------------ spec 003 ----
+
+@pytest.mark.live
+def test_a_real_request_records_the_listed_model_version(tmp_path, live_settings):
+    """S003-1.1: through the real library, the logged row carries the dated version from Gemini's model list."""
+    import re
+
+    from sqlalchemy import select
+
+    from disaster_tracker.llm_calls import LoggedExtractor
+    from disaster_tracker.models import LLMCall
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'live.db'}")
+    init_db(engine)
+    sessions = session_factory(engine)
+    extractor = LoggedExtractor(GeminiExtractor(live_settings.llm_model, live_settings.google_api_key), sessions,
+                                requested_model=live_settings.llm_model)
+    result = extractor.extract("Floods in Dhemaji district, Assam, killed 6 people on 4 July 2025.")
+    with sessions() as s:
+        (call,) = s.scalars(select(LLMCall)).all()
+    assert call.model_version == result.model_version
+    assert re.fullmatch(r"\d[\w.-]*-\d{2}-\d{4}|\d{3}", call.model_version or ""), call.model_version

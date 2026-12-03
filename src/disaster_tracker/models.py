@@ -1,4 +1,4 @@
-"""Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache).
+"""Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache. Spec 003: checks, review).
 
 articles 1─* reports *─1 events, and reports/events *─1 locations.
 A report is one event as one article describes it, so every number traces to one article.
@@ -116,6 +116,8 @@ class Event(PlaceAndFigures, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     hazard_code: Mapped[str] = mapped_column(ForeignKey("hazard_types.code"))
     location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
+    # Headline confidence: its report's until spec 005 merges reports. NULL = not checked (S003-6.1).
+    confidence: Mapped[str | None] = mapped_column(String(6))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -148,6 +150,12 @@ class Report(PlaceAndFigures, Base):
     # foreign key: adding one to an existing SQLite table means rebuilding it (spec 002 D6).
     llm_call_id: Mapped[int | None] = mapped_column()
 
+    # Sanity checks (spec 003, R5, R6). NULL confidence = saved before spec 003, not checked.
+    confidence: Mapped[str | None] = mapped_column(String(6))       # high / medium / low
+    flags: Mapped[list | None] = mapped_column(JSON)                 # [{"check", "field", "message"}]
+    review_status: Mapped[str | None] = mapped_column(String(10))    # pending / accepted / rejected
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     article: Mapped[Article] = relationship(back_populates="reports")
     event: Mapped[Event] = relationship(back_populates="reports")
     location: Mapped[Location | None] = relationship()
@@ -171,6 +179,8 @@ class LLMCall(Base):
     article_fingerprint: Mapped[str] = mapped_column(String(64))
     requested_model: Mapped[str] = mapped_column(Text)
     served_model: Mapped[str | None] = mapped_column(Text)
+    # The listed version of the served model, e.g. 3.1-flash-lite-05-2026 (S003-1.1).
+    model_version: Mapped[str | None] = mapped_column(Text)
     prompt_version: Mapped[str] = mapped_column(String(20))
     attempt: Mapped[int] = mapped_column()
     status: Mapped[str] = mapped_column(String(10))               # ok / error / invalid

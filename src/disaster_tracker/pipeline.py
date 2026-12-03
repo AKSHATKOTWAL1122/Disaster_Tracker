@@ -8,6 +8,9 @@
 
 Spec 002: the extractor is normally a LoggedExtractor, so step 3 may reuse a stored answer,
 and each report records the llm_calls row its answer came from.
+
+Spec 003: every report is checked (checks.py) and saved with its flags, confidence and review
+status. `save_reports` is shared with `dtrack reextract`, so both save in exactly the same way.
 """
 
 from __future__ import annotations
@@ -21,7 +24,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from disaster_tracker.articles import fingerprint, normalize_url
-from disaster_tracker.extract import Extractor
+from disaster_tracker.checks import Flag, check_events, confidence, needs_review
+from disaster_tracker.extract import Extraction, Extractor
 from disaster_tracker.geocode import GeocodeMatch, GeocodeOutcome, SearchFn, geocode_event
 from disaster_tracker.models import Article, Event, Location, Report, utcnow
 from disaster_tracker.schema import DisasterEvent
@@ -47,6 +51,9 @@ class ReportOutcome:
     event_id: int
     event: DisasterEvent
     geocode: GeocodeOutcome
+    flags: tuple[Flag, ...] = ()          # sanity checks (S003-5.6)
+    confidence: str | None = None         # high / medium / low (S003-6.1)
+    review_status: str | None = None      # pending, or None (S003-6.2)
 
 
 @dataclass(frozen=True)
@@ -55,6 +62,7 @@ class IngestResult:
     duplicate: bool                       # True -> nothing was sent to the LLM or saved
     model: str | None = None
     prompt_version: str | None = None
+    model_version: str | None = None      # listed version of the model that answered (S003-1.4)
     outcomes: tuple[ReportOutcome, ...] = ()
     cached: bool = False                  # True -> the LLM answer was a stored one; no request (S002-3.4)
     warnings: tuple[str, ...] = ()        # model warnings (S002-4.1, 4.2)
@@ -125,27 +133,7 @@ def ingest_article(
                 title=meta.title, outlet=meta.outlet, published_on=meta.published_on, ingested_at=timestamp,
             )
             session.add(article)
-            saved: list[tuple[Report, DisasterEvent, GeocodeOutcome]] = []
-            for e, geo in zip(extraction.events, geocodes, strict=True):
-                location = location_for(session, geo.match) if geo.match else None
-                shared = _place_and_figures(e)
-                # One new event per report until spec 005 merges them (S001-4.3).
-                event = Event(hazard_code=e.event_type, location=location,
-                              created_at=timestamp, updated_at=timestamp, **shared)
-                report = Report(
-                    article=article, event=event, location=location, hazard_code=e.event_type,
-                    search_names=list(e.search_names),
-                    geocode_status=geo.status,
-                    geocode_precision=geo.match.precision if geo.match else None,
-                    geocode_query=geo.match.query if geo.match else None,
-                    geocode_error=geo.error,
-                    llm_model=extraction.model, prompt_version=extraction.prompt_version,
-                    llm_call_id=extraction.llm_call_id, extracted_at=timestamp, **shared,
-                )
-                session.add_all([event, report])
-                saved.append((report, e, geo))
-            session.flush()   # assigns IDs; any constraint error surfaces here and rolls back
-            outcomes = tuple(ReportOutcome(r.id, r.event_id, e, geo) for r, e, geo in saved)
+            outcomes = save_reports(session, article, extraction, geocodes, timestamp)
             article_id = article.id
     except IntegrityError as err:
         # Another process stored the same text between our check and our insert. Only the
@@ -155,5 +143,41 @@ def ingest_article(
         raise
 
     return IngestResult(article_id=article_id, duplicate=False, model=extraction.model,
-                        prompt_version=extraction.prompt_version, outcomes=outcomes,
-                        cached=extraction.cached, warnings=extraction.warnings)
+                        prompt_version=extraction.prompt_version, model_version=extraction.model_version,
+                        outcomes=outcomes, cached=extraction.cached, warnings=extraction.warnings)
+
+
+def save_reports(session: Session, article: Article, extraction: Extraction, geocodes: list[GeocodeOutcome],
+                 timestamp: datetime) -> tuple[ReportOutcome, ...]:
+    """Add one report and one event per extracted event to `article`, checked (spec 001 §5; S003-5, 6).
+
+    Runs inside the caller's transaction. Flushes, so the returned outcomes carry their IDs.
+    """
+    reference = article.published_on or timestamp.date()
+    all_flags = check_events(extraction.events, article.text, reference)
+    saved: list[tuple[Report, DisasterEvent, GeocodeOutcome, list[Flag]]] = []
+    for e, geo, flags in zip(extraction.events, geocodes, all_flags, strict=True):
+        location = location_for(session, geo.match) if geo.match else None
+        shared = _place_and_figures(e)
+        level = confidence(flags)
+        # One new event per report until spec 005 merges them (S001-4.3).
+        event = Event(hazard_code=e.event_type, location=location, confidence=level,
+                      created_at=timestamp, updated_at=timestamp, **shared)
+        report = Report(
+            article=article, event=event, location=location, hazard_code=e.event_type,
+            search_names=list(e.search_names),
+            geocode_status=geo.status,
+            geocode_precision=geo.match.precision if geo.match else None,
+            geocode_query=geo.match.query if geo.match else None,
+            geocode_error=geo.error,
+            llm_model=extraction.model, prompt_version=extraction.prompt_version,
+            llm_call_id=extraction.llm_call_id, extracted_at=timestamp,
+            confidence=level, flags=[f.as_dict() for f in flags],
+            review_status="pending" if needs_review(flags) else None,
+            **shared,
+        )
+        session.add_all([event, report])
+        saved.append((report, e, geo, flags))
+    session.flush()   # assigns IDs; any constraint error surfaces here and rolls back
+    return tuple(ReportOutcome(r.id, r.event_id, e, geo, tuple(flags), r.confidence, r.review_status)
+                 for r, e, geo, flags in saved)

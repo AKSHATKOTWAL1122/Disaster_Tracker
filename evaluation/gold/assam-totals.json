@@ -1,0 +1,52 @@
+{
+  "source": "synthetic",
+  "note": "A total and its parts. One event per district; an 'Upper Assam' event with 9 would count the same deaths twice.",
+  "published": "2026-06-18",
+  "covers": [
+    "no-adding",
+    "multi-event",
+    "number-words"
+  ],
+  "events": [
+    {
+      "label": "Lakhimpur",
+      "event_type": "flood",
+      "place": [
+        null,
+        "Lakhimpur"
+      ],
+      "district": "Lakhimpur",
+      "state": "Assam",
+      "country_code": "in",
+      "date": [
+        "2026-06-18",
+        "2026-06",
+        null
+      ],
+      "deaths": 6,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Dhemaji",
+      "event_type": "flood",
+      "place": [
+        null,
+        "Dhemaji"
+      ],
+      "district": "Dhemaji",
+      "state": "Assam",
+      "country_code": "in",
+      "date": [
+        "2026-06-18",
+        "2026-06",
+        null
+      ],
+      "deaths": 3,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

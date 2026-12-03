@@ -1,0 +1,74 @@
+{
+  "source": "synthetic",
+  "note": "The legacy script's road examples: one event per road or site, the road in landmark. 'No damage to homes was reported' is null.",
+  "published": "2026-01-14",
+  "covers": [
+    "landmark",
+    "multi-event",
+    "null-not-zero"
+  ],
+  "events": [
+    {
+      "label": "Route 90",
+      "event_type": "flash_flood",
+      "landmark": "Route 90",
+      "place": [
+        "Ashosh",
+        null
+      ],
+      "state": [
+        "Negev",
+        "Southern District",
+        null
+      ],
+      "country_code": "il",
+      "date": "2026-01-14",
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Route 40",
+      "event_type": "flash_flood",
+      "landmark": "Route 40",
+      "place": [
+        "Ein Avdat",
+        null
+      ],
+      "state": [
+        "Negev",
+        "Southern District",
+        null
+      ],
+      "country_code": "il",
+      "date": "2026-01-14",
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Ze'elim",
+      "event_type": "flash_flood",
+      "place": [
+        "Ze'elim",
+        "Tze'elim"
+      ],
+      "state": [
+        "Negev",
+        "Southern District",
+        null
+      ],
+      "country_code": "il",
+      "date": "2026-01-14",
+      "deaths": [
+        0,
+        null
+      ],
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

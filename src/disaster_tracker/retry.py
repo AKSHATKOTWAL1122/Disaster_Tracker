@@ -7,6 +7,7 @@ each caller passes its own `is_transient` check.
 
 from __future__ import annotations
 
+import importlib
 import re
 import time
 import urllib.error
@@ -91,12 +92,16 @@ def retry_hint(err: BaseException) -> float | None:
 def _is_network_failure(err: BaseException) -> bool:
     if isinstance(err, TimeoutError | ConnectionError):
         return True
-    # httpx is what google-genai uses. Its network errors reach us unwrapped.
-    try:
-        import httpx
-    except ImportError:  # pragma: no cover - always installed with langchain-google-genai
-        return False
-    return isinstance(err, httpx.TransportError)
+    # google-genai uses httpx2 (a renamed copy of httpx) when it is installed, else httpx. Their network
+    # errors reach us unwrapped, and httpx2.TransportError is not httpx.TransportError (spec 002 design, A1).
+    for name in ("httpx", "httpx2"):
+        try:
+            module = importlib.import_module(name)
+        except ImportError:
+            continue
+        if isinstance(err, module.TransportError):
+            return True
+    return False
 
 
 def is_transient_llm_error(err: BaseException) -> bool:

@@ -112,11 +112,35 @@ def _legacy_namespace() -> dict:
     return namespace
 
 
-def test_prompt_and_schema_are_unchanged_from_the_legacy_script():
-    """Design D4: what Gemini is sent is exactly what the legacy script sent."""
+# Spec 003 (prompt 003.1, design §12): the only changes from the legacy prompt, each measured.
+SPEC_003_RULES = [
+    '- A number the article does not give is null, never 0. "No deaths have been reported", "no loss of life so '
+    'far" and "no damage to homes was reported" all mean null. Use 0 only when the article plainly says none '
+    'happened, e.g. "no one was killed".',
+    '- displaced counts people who left their homes. People who are only "affected" are not displaced.',
+    "- If the article itself recalls an earlier disaster at a place it reports on (e.g. an anniversary), extract "
+    'that too, with is_current_event false. Headlines of other stories ("Also read: ...") are not part of the '
+    "article.",
+]
+SPEC_003_DESCRIPTIONS = {
+    "deaths": "Number of PEOPLE killed. None if not reported. 'No deaths have been reported' or 'no deaths were "
+              "reported' is not a number: None. 0 only if the article says as a fact that nobody died",
+    "shelters_damaged": "Number of houses, tents, shelters or buildings damaged or destroyed. None if not reported, "
+                        "including 'no damage was reported'. 0 only if the article says as a fact that nothing was "
+                        "damaged",
+}
+
+
+def test_the_prompt_is_the_legacy_prompt_plus_the_measured_spec_003_changes():
+    """Design D4 (spec 001), revisited in spec 003 §12: the legacy prompt plus exactly the measured changes."""
     legacy = _legacy_namespace()
-    assert legacy["SYSTEM_PROMPT"] == SYSTEM_PROMPT
-    assert legacy["EventList"].model_json_schema() == EventList.model_json_schema()
+    assert "\n".join([legacy["SYSTEM_PROMPT"], *SPEC_003_RULES]) == SYSTEM_PROMPT
+
+    schema = EventList.model_json_schema()
+    expected = legacy["EventList"].model_json_schema()
+    for field, description in SPEC_003_DESCRIPTIONS.items():
+        expected["$defs"]["DisasterEvent"]["properties"][field]["description"] = description
+    assert schema == expected
 
 
 # ------------------------------------------------------------------ spec 002 ----
@@ -132,6 +156,21 @@ def test_the_library_makes_one_request_per_call():
     assert extractor.llm.max_retries == 1
     request = extractor.llm._prepare_request([HumanMessage("article text")])
     assert request["config"].http_options.retry_options.attempts == 1
+
+
+def test_every_request_has_a_time_limit():
+    """S002-1.1: a stalled request times out (and is then retried) instead of waiting forever.
+
+    The library's default is no limit. During spec 003's verification a request hung for 23 minutes
+    (spec 002 design, A1). The limit reaches Google's SDK in milliseconds.
+    """
+    from langchain_core.messages import HumanMessage
+
+    from disaster_tracker.extract import LLM_TIMEOUT_SECONDS
+
+    extractor = GeminiExtractor("gemini-3.1-flash-lite", "not-a-real-key")
+    request = extractor.llm._prepare_request([HumanMessage("article text")])
+    assert request["config"].http_options.timeout == LLM_TIMEOUT_SECONDS * 1000
 
 
 def test_the_raw_reply_and_token_counts_are_kept():

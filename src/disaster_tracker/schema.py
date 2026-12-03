@@ -56,7 +56,15 @@ class DisasterEvent(BaseModel):
     )
 
     # Optional numbers, default None -> "not reported" is NOT the same as "zero"
-    deaths: int | None = Field(default=None, ge=0, description="Number of PEOPLE killed. None if not reported")
+    # "No deaths have been reported" became 0 (spec 001 A1). The rule sits on the field, where the
+    # model decides the value: the same rule only in the system prompt didn't fix it (spec 003 §12).
+    deaths: int | None = Field(
+        default=None, ge=0,
+        description=(
+            "Number of PEOPLE killed. None if not reported. 'No deaths have been reported' or 'no deaths were "
+            "reported' is not a number: None. 0 only if the article says as a fact that nobody died"
+        ),
+    )
     displaced: int | None = Field(
         default=None, ge=0,
         description=(
@@ -67,7 +75,10 @@ class DisasterEvent(BaseModel):
     # Separate field -> "20,000 tents flooded" was wrongly saved as 20,000 people displaced
     shelters_damaged: int | None = Field(
         default=None, ge=0,
-        description="Number of houses, tents, shelters or buildings damaged or destroyed. None if not reported",
+        description=(
+            "Number of houses, tents, shelters or buildings damaged or destroyed. None if not reported, including "
+            "'no damage was reported'. 0 only if the article says as a fact that nothing was damaged"
+        ),
     )
 
     # Anniversary / history articles (e.g. Bhopal 1984) should stay in the DB but off the map

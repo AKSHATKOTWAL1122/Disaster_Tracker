@@ -19,7 +19,7 @@ def load_assam_and_export(sessions, tmp_path, events=ASSAM_EVENTS, hits=ASSAM_HI
 
 
 def test_points_in_lon_lat_order(sessions, tmp_path):
-    """S001-7.1: one Point per current, geocoded event; coordinates are [longitude, latitude]."""
+    """S003-6.5: one Point per current, geocoded event; coordinates are [longitude, latitude]."""
     n, collection = load_assam_and_export(sessions, tmp_path)
     assert collection["type"] == "FeatureCollection" and n == len(collection["features"]) == 3
     by_place = {f["properties"]["place"]: f["geometry"] for f in collection["features"]}

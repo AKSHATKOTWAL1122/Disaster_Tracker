@@ -1,0 +1,26 @@
+{
+  "source": "synthetic",
+  "note": "An industrial accident. Injured people are not deaths. 'No need to evacuate' may be read as 0 displaced or as not reported.",
+  "published": "2026-02-10",
+  "covers": [
+    "number-words"
+  ],
+  "events": [
+    {
+      "label": "Dahej",
+      "event_type": "industrial_accident",
+      "place": "Dahej",
+      "district": "Bharuch",
+      "state": "Gujarat",
+      "country_code": "in",
+      "date": "2026-02-10",
+      "deaths": 2,
+      "displaced": [
+        0,
+        null
+      ],
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

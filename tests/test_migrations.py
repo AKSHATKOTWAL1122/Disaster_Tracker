@@ -123,3 +123,31 @@ def test_downgrade_and_upgrade_round_trip(tmp_path):
         assert set(inspect(connection).get_table_names()) == {"alembic_version"}
         command.upgrade(config, "head")
     assert schema_differences(engine) == []
+
+
+def test_a_spec002_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
+    """S003-9.1: a spec 002 database (revision 0002) is upgraded; old rows are kept and marked not checked."""
+    from disaster_tracker.models import Event, LLMCall
+
+    engine = make_spec001_database(tmp_path / "old.db")
+    with engine.begin() as connection:
+        command.stamp(alembic_config(connection), "0001")
+        command.upgrade(alembic_config(connection), "0002")
+        connection.execute(text(
+            "INSERT INTO llm_calls (id, article_fingerprint, requested_model, served_model, prompt_version, attempt, "
+            "status, input_text, duration_ms, started_at) VALUES (7, 'fp1', 'gemini-3.1-flash-lite', "
+            "'gemini-3.1-flash-lite', '001.1', 1, 'ok', 'Floods in Dhemaji', 900, '2026-12-02 10:00:00')"))
+        connection.execute(text("UPDATE reports SET llm_call_id = 7"))
+    assert revision(engine) == "0002"
+
+    init_db(engine)
+
+    assert revision(engine) == HEAD and schema_differences(engine) == []
+    with session_factory(engine)() as s:
+        report = s.scalars(select(Report)).one()
+        call = s.scalars(select(LLMCall)).one()
+        event = s.scalars(select(Event)).one()
+    assert (report.llm_call_id, report.llm_model, report.deaths) == (7, "gemini-2.5-flash", None)
+    assert (report.confidence, report.flags, report.review_status, report.reviewed_at) == (None, None, None, None)
+    assert event.confidence is None
+    assert (call.id, call.status, call.model_version) == (7, "ok", None)

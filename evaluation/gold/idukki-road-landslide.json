@@ -1,0 +1,32 @@
+{
+  "source": "synthetic",
+  "note": "A road as the landmark, the town as the place. 'No one was killed' is an explicit 0. Houses are shelters; families moved, but no count of people is given, so displaced is null.",
+  "published": "2025-08-12",
+  "covers": [
+    "landmark",
+    "explicit-zero",
+    "people-not-families",
+    "people-not-shelters"
+  ],
+  "events": [
+    {
+      "label": "Adimali",
+      "event_type": "landslide",
+      "landmark": [
+        "NH 85",
+        "NH85",
+        "Kochi–Dhanushkodi National Highway",
+        "National Highway 85"
+      ],
+      "place": "Adimali",
+      "district": "Idukki",
+      "state": "Kerala",
+      "country_code": "in",
+      "date": "2025-08-12",
+      "deaths": 0,
+      "displaced": null,
+      "shelters_damaged": 11,
+      "is_current_event": true
+    }
+  ]
+}

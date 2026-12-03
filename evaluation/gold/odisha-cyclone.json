@@ -1,0 +1,48 @@
+{
+  "source": "synthetic",
+  "note": "'two lakh' is 200,000 and 'Three' is 3. Thursday is 23 October.",
+  "published": "2025-10-24",
+  "covers": [
+    "number-words",
+    "multi-event"
+  ],
+  "events": [
+    {
+      "label": "Jagatsinghpur",
+      "event_type": "cyclone",
+      "place": [
+        "Paradip",
+        "Paradeep",
+        null
+      ],
+      "district": "Jagatsinghpur",
+      "state": "Odisha",
+      "country_code": "in",
+      "date": "2025-10-23",
+      "deaths": null,
+      "displaced": 200000,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Kendrapara",
+      "event_type": "cyclone",
+      "place": [
+        null,
+        "Kendrapara"
+      ],
+      "district": "Kendrapara",
+      "state": "Odisha",
+      "country_code": "in",
+      "date": [
+        "2025-10-23",
+        "2025-10-24",
+        "2025-10"
+      ],
+      "deaths": 3,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

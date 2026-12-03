@@ -1,0 +1,46 @@
+{
+  "source": "synthetic",
+  "note": "Last year's cloudburst is not current. 120 families is not a count of people: displaced is null.",
+  "published": "2026-07-09",
+  "covers": [
+    "not-current",
+    "people-not-families",
+    "multi-event"
+  ],
+  "events": [
+    {
+      "label": "Sainj",
+      "event_type": "cloudburst",
+      "place": "Sainj",
+      "district": "Kullu",
+      "state": "Himachal Pradesh",
+      "country_code": "in",
+      "date": [
+        "2025-07",
+        "2025-07-09",
+        null
+      ],
+      "deaths": 4,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": false
+    },
+    {
+      "label": "Banjar",
+      "event_type": "flash_flood",
+      "landmark": [
+        null,
+        "Tirthan"
+      ],
+      "place": "Banjar",
+      "district": "Kullu",
+      "state": "Himachal Pradesh",
+      "country_code": "in",
+      "date": "2026-07-07",
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

@@ -213,3 +213,115 @@ def test_a_stored_answer_brings_no_warnings(sessions):
                        requested="gemini-2.5-flash")
     assert extractor.extract(ASSAM_TEXT).warnings
     assert extractor.extract(ASSAM_TEXT).warnings == ()
+
+
+# ------------------------------------------------------------------ spec 003: model version ----
+
+class Versions:
+    """A fake model list: name -> version, counting the lookups; a name mapped to an exception raises it."""
+
+    def __init__(self, **versions):
+        self.versions = versions
+        self.asked: list[str] = []
+
+    def __call__(self, name: str) -> str | None:
+        self.asked.append(name)
+        value = self.versions[name.replace("-", "_").replace(".", "_")]
+        if isinstance(value, BaseException):
+            raise value
+        return value
+
+
+def test_each_row_records_the_listed_version_of_the_model_that_answered(sessions):
+    """S003-1.1: the version of the *served* model is recorded, looked up once per name per run."""
+    versions = Versions(gemini_3_5_flash_lite="3.5-flash-lite-07-2026")
+    inner = ScriptedExtractor(answer("gemini-3.5-flash-lite"), answer("gemini-3.5-flash-lite"),
+                              ExtractionError("bad", model="gemini-3.5-flash-lite"))
+    extractor = LoggedExtractor(inner, sessions, requested_model="gemini-2.5-flash", sleep=Sleeps(), clock=Clock(),
+                                versions=versions)
+    first = extractor.extract("article one")
+    extractor.extract("article two")
+    with pytest.raises(ExtractionError):
+        extractor.extract("article three")
+    assert first.model_version == "3.5-flash-lite-07-2026"
+    assert [(r.status, r.model_version) for r in rows(sessions)] == [
+        ("ok", "3.5-flash-lite-07-2026"), ("ok", "3.5-flash-lite-07-2026"), ("invalid", "3.5-flash-lite-07-2026")]
+    assert versions.asked == ["gemini-3.5-flash-lite"]
+
+
+def test_the_gemini_extractor_asks_the_model_list():
+    """S003-1.1: GeminiExtractor.model_version reads models.get(name).version through the library's client."""
+    from types import SimpleNamespace
+
+    from disaster_tracker.extract import GeminiExtractor
+
+    asked = []
+    extractor = GeminiExtractor("gemini-3.1-flash-lite", "not-a-real-key")
+    models = SimpleNamespace(get=lambda model: asked.append(model) or SimpleNamespace(version="3.1-flash-lite-05-2026"))
+    extractor.llm = SimpleNamespace(client=SimpleNamespace(models=models))
+    assert extractor.model_version("gemini-3.1-flash-lite") == "3.1-flash-lite-05-2026"
+    assert asked == ["gemini-3.1-flash-lite"]
+
+
+def test_a_failed_version_lookup_warns_once_and_keeps_the_answer(sessions):
+    """S003-1.2: no version recorded, one warning per model name, and the answer is still used."""
+    versions = Versions(gemini_3_1_flash_lite=ConnectionError("no route"))
+    extractor = LoggedExtractor(ScriptedExtractor(answer(), answer()), sessions, requested_model=REQUESTED,
+                                sleep=Sleeps(), clock=Clock(), versions=versions)
+    first = extractor.extract("article one")
+    second = extractor.extract("article two")
+    assert [e.place for e in first.events] == ["Dhemaji", "Morigaon", "Haflong"]
+    assert [r.model_version for r in rows(sessions)] == [None, None]
+    assert [w for w in first.warnings if "version" in w] == [
+        "couldn't look up the version of gemini-3.1-flash-lite, so it isn't recorded (ConnectionError: no route)."]
+    assert second.warnings == () and versions.asked == ["gemini-3.1-flash-lite"]
+
+
+def test_warns_when_the_version_behind_a_model_name_changes(sessions):
+    """S003-1.3: same name, new listed version -> a warning naming both versions and the earlier date."""
+    yesterday = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
+    LoggedExtractor(ScriptedExtractor(answer()), sessions, requested_model=REQUESTED, sleep=Sleeps(), clock=Clock(),
+                    now=lambda: yesterday, versions=Versions(gemini_3_1_flash_lite="3.1-flash-lite-05-2026")
+                    ).extract("article one")
+    today = LoggedExtractor(ScriptedExtractor(answer()), sessions, requested_model=REQUESTED, sleep=Sleeps(),
+                            clock=Clock(), versions=Versions(gemini_3_1_flash_lite="3.1-flash-lite-11-2026"))
+    result = today.extract("article two")
+    assert result.warnings == (
+        "the version of gemini-3.1-flash-lite has changed: 3.1-flash-lite-05-2026 answered on 2026-12-02, "
+        "3.1-flash-lite-11-2026 answered now. Figures from the two may not be comparable.",)
+
+
+def test_no_version_warning_against_rows_without_a_version(sessions):
+    """S003-1.3: rows logged before spec 003 have no version, so upgrading gives no false warning."""
+    logged(sessions, ScriptedExtractor(answer())).extract("article one")          # no lookup: no version
+    result = LoggedExtractor(ScriptedExtractor(answer()), sessions, requested_model=REQUESTED, sleep=Sleeps(),
+                             clock=Clock(), versions=Versions(gemini_3_1_flash_lite="3.1-flash-lite-05-2026")
+                             ).extract("article two")
+    assert result.warnings == ()
+
+
+def test_ingest_shows_the_model_version_also_for_a_stored_answer(sessions, capsys, monkeypatch):
+    """S003-1.4: the printed model line carries the version; a stored answer shows the version recorded with it."""
+    import io
+
+    from conftest import ASSAM_HITS, FakeSearch
+    from disaster_tracker.cli import main
+    from disaster_tracker.config import load_settings
+
+    extractor = FakeExtractor(ASSAM_EVENTS, model=REQUESTED)
+    extractor.model_version = lambda name: "3.1-flash-lite-05-2026"
+    settings = load_settings(env={"DT_DATABASE_URL": "sqlite:///v.db"})
+    monkeypatch.setattr("sys.stdin", io.StringIO(ASSAM_TEXT))
+    assert main(["ingest"], extractor=extractor, search=FakeSearch(ASSAM_HITS), settings=settings) == 0
+    assert "(model gemini-3.1-flash-lite (3.1-flash-lite-05-2026), prompt" in capsys.readouterr().out
+
+    from disaster_tracker.db import make_engine, session_factory
+    from disaster_tracker.models import Article, Event, Report
+    with session_factory(make_engine("sqlite:///v.db")).begin() as s:   # keep the log, forget the article
+        for model in (Report, Event, Article):
+            s.query(model).delete()
+    extractor.model_version = lambda name: "should not be asked"
+    monkeypatch.setattr("sys.stdin", io.StringIO(ASSAM_TEXT))
+    assert main(["ingest"], extractor=extractor, search=FakeSearch(ASSAM_HITS), settings=settings) == 0
+    out = capsys.readouterr().out
+    assert "stored one" in out and "(model gemini-3.1-flash-lite (3.1-flash-lite-05-2026), prompt" in out

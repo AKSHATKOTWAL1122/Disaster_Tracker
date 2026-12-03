@@ -7,6 +7,10 @@
        outside the article's transaction, so it survives if the article is never saved.
     3. after a successful request, warn if the model that answered isn't the one asked for, or
        isn't the one that answered last time (constitution rule 6).
+
+Spec 003: each row also records the listed version of the model that answered (looked up once
+per model name per run), and a version change behind the same model name is warned about.
+`request()` asks without looking for a stored answer; `dtrack eval` uses it for repeated runs.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ class LoggedExtractor:
         sleep: Callable[[float], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = utcnow,
+        versions: Callable[[str], str | None] | None = None,
     ):
         self.inner = inner
         self.requested_model = requested_model
@@ -50,23 +55,56 @@ class LoggedExtractor:
         self._sleep = sleep
         self._clock = clock
         self._now = now
+        # The inner extractor's version lookup, if it has one (GeminiExtractor does; fakes needn't).
+        self._versions = versions if versions is not None else getattr(inner, "model_version", None)
+        self._version_cache: dict[str, str | None] = {}
+        self._pending_warnings: list[str] = []
+        self.requests_made = 0            # llm_calls rows written by this object, retries included
 
     def extract(self, text: str) -> Extraction:
-        fp = fingerprint(text)
-        if (stored := self._stored_answer(fp)) is not None:
+        """A stored answer if there is one (S002-3.1), otherwise a new request."""
+        if (stored := self._stored_answer(fingerprint(text))) is not None:
             return stored
+        return self.request(text)
+
+    def request(self, text: str) -> Extraction:
+        """Ask the LLM, with retries, logging every request. Never uses a stored answer."""
+        fp = fingerprint(text)
 
         def attempt(number: int) -> Extraction:
             started, t0 = self._now(), self._clock()
             try:
                 result = self.inner.extract(text)
             except Exception as err:
-                self._log(fp, text, number, started, t0, error=err)
+                served = getattr(err, "model", None)
+                self._log(fp, text, number, started, t0, error=err, version=self._version(served))
                 raise
-            return replace(result, llm_call_id=self._log(fp, text, number, started, t0, result=result))
+            result = replace(result, model_version=self._version(result.model))
+            return replace(result, llm_call_id=self._log(fp, text, number, started, t0, result=result,
+                                                         version=result.model_version))
 
         result = call_with_retry(attempt, policy=self._retry, is_transient=is_transient_llm_error, sleep=self._sleep)
-        return replace(result, warnings=self._model_warnings(result))
+        return replace(result, warnings=tuple(self.take_warnings()) + self._model_warnings(result))
+
+    def take_warnings(self) -> list[str]:
+        """Warnings not yet handed out (a failed version lookup, S003-1.2). Each is returned once."""
+        warnings, self._pending_warnings = self._pending_warnings, []
+        return warnings
+
+    # ------------------------------------------------------------------ model version ----
+
+    def _version(self, name: str | None) -> str | None:
+        """Listed version of `name`, looked up once per run; None if it can't be (S003-1.1, 1.2)."""
+        if name is None or self._versions is None:
+            return None
+        if name not in self._version_cache:
+            try:
+                self._version_cache[name] = self._versions(name)
+            except Exception as err:   # the answer is still good; only its version is unknown
+                self._version_cache[name] = None
+                self._pending_warnings.append(
+                    f"couldn't look up the version of {name}, so it isn't recorded ({describe(err)}).")
+        return self._version_cache[name]
 
     # ------------------------------------------------------------------ stored answers ----
 
@@ -85,6 +123,7 @@ class LoggedExtractor:
         return Extraction(
             events=[DisasterEvent.model_validate(e) for e in row.events or []],
             model=row.served_model or row.requested_model,      # the model that answered back then (S002-3.4)
+            model_version=row.model_version,                     # and its version then (S003-1.4)
             prompt_version=row.prompt_version,
             raw=row.raw_output,
             llm_call_id=row.id,
@@ -94,7 +133,8 @@ class LoggedExtractor:
     # --------------------------------------------------------------------------- the log ----
 
     def _log(self, fp: str, text: str, attempt: int, started: datetime, t0: float, *,
-             result: Extraction | None = None, error: BaseException | None = None) -> int:
+             result: Extraction | None = None, error: BaseException | None = None,
+             version: str | None = None) -> int:
         """Save one llm_calls row in its own transaction and return its ID (S002-2.1, 2.2)."""
         raw = result.raw if result is not None else getattr(error, "raw", None)
         usage: dict[str, Any] = (raw or {}).get("usage_metadata") or {}
@@ -106,6 +146,7 @@ class LoggedExtractor:
             article_fingerprint=fp,
             requested_model=self.requested_model,
             served_model=served,
+            model_version=version,
             prompt_version=result.prompt_version if result is not None else PROMPT_VERSION,
             attempt=attempt,
             status=status,
@@ -121,6 +162,7 @@ class LoggedExtractor:
         with self._sessions.begin() as session:
             session.add(row)
             session.flush()
+            self.requests_made += 1
             return row.id
 
     # -------------------------------------------------------------------- model warnings ----
@@ -145,4 +187,20 @@ class LoggedExtractor:
                 f"{as_utc(previous.started_at):%Y-%m-%d}, {result.model} answered now. "
                 "Figures from the two may not be comparable."
             )
+        if result.model_version is not None:
+            with self._sessions() as session:
+                same_model = session.scalars(
+                    select(LLMCall)
+                    .where(LLMCall.requested_model == self.requested_model, LLMCall.status == OK,
+                           LLMCall.served_model == result.model, LLMCall.model_version.is_not(None),
+                           LLMCall.id < result.llm_call_id)
+                    .order_by(LLMCall.id.desc())
+                    .limit(1)
+                ).first()
+            if same_model is not None and same_model.model_version != result.model_version:
+                warnings.append(
+                    f"the version of {result.model} has changed: {same_model.model_version} answered on "
+                    f"{as_utc(same_model.started_at):%Y-%m-%d}, {result.model_version} answered now. "
+                    "Figures from the two may not be comparable."
+                )
         return tuple(warnings)

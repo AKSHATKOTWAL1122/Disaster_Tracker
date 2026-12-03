@@ -1,0 +1,31 @@
+{
+  "source": "synthetic",
+  "note": "The 'ALSO READ' headlines are unrelated items: no earthquake event.",
+  "published": "2026-05-20",
+  "covers": [
+    "unrelated-items"
+  ],
+  "events": [
+    {
+      "label": "Delhi",
+      "event_type": "heatwave",
+      "place": [
+        "Delhi",
+        null
+      ],
+      "state": [
+        "Delhi",
+        null
+      ],
+      "country_code": "in",
+      "date": [
+        "2026-05-20",
+        "2026-05"
+      ],
+      "deaths": 2,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "source": "synthetic",
+  "note": "Only the month is known: 2025-08. 'No deaths were reported' is null. Whether August is 'current' on 8 September is a judgement call, so it isn't scored.",
+  "published": "2025-09-08",
+  "covers": [
+    "month-date",
+    "null-not-zero",
+    "number-words",
+    "landmark"
+  ],
+  "events": [
+    {
+      "label": "Joshimath",
+      "event_type": "landslide",
+      "landmark": [
+        "Badrinath",
+        "NH 7",
+        "NH7",
+        "National Highway 7"
+      ],
+      "place": [
+        "Joshimath",
+        "Jyotirmath"
+      ],
+      "district": "Chamoli",
+      "state": "Uttarakhand",
+      "country_code": "in",
+      "date": "2025-08",
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": 45
+    }
+  ]
+}

@@ -25,6 +25,10 @@ pbpaste | uv run dtrack ingest            # or pipe text in (macOS clipboard)
 uv run dtrack ingest                      # or paste, then press Enter and Control+D
 uv run dtrack batch articles/ more.jsonl  # many articles: .txt files, .jsonl files, folders
 uv run dtrack regeocode                   # try again the places whose lookup failed with an error
+uv run dtrack review                      # list the reports flagged for a person to check
+uv run dtrack review --accept 4 --reject 7
+uv run dtrack eval                        # score the model and prompt against the gold set
+uv run dtrack reextract --dry-run         # what a new model or prompt would re-extract
 uv run dtrack export                      # rebuild the map layer only (no LLM, no key needed)
 ```
 
@@ -61,16 +65,63 @@ reused, so nothing is paid twice. The same holds after Control+C.
 **Always check the `matched` line** in the output. The map lookup can pick a different
 place with the same name.
 
+### Checks, confidence and the review queue
+
+Every figure is checked when it is saved. A check never changes or drops a value; it adds a
+flag for a person to look at:
+
+| Check | Flags | Confidence |
+|---|---|---|
+| number not in the text | a figure that appears nowhere in the article, in digits or words ("1.2 lakh", "eleven") | low |
+| date | a date that can't be read, or is after the article's date | low |
+| zero | a figure of 0: "no deaths reported" means not reported (empty), not zero | medium |
+| total of others | a figure equal to the sum of other events' figures in the same article | medium |
+| large figure | ≥ 100 deaths, ≥ 100,000 displaced or ≥ 10,000 shelters | (needs review) |
+
+Each report gets a `confidence` (high, medium or low: the most serious flag decides). Reports
+that aren't high, or have a large figure, go to the review queue. `dtrack review` lists them
+with the sentences that name the place. `--accept` keeps a report on the map, and `--reject`
+takes it off the map but keeps it in the database.
+
+## Measuring accuracy
+
+`dtrack eval` asks the model about every article in the gold set (`evaluation/gold`), 3 times
+each by default, and compares the answers with the hand-written labels:
+
+- **field accuracy**, and which fields and figures are wrong;
+- **false zeros**: 0 where the article gives no number;
+- **consistency**: whether the same article gets the same answer every run;
+- **checks**: how many wrong figures were flagged, and how often each confidence level is right.
+
+Answers already in `llm_calls` are reused, so running it again, or with more runs, only pays
+for what's missing. `--model` (repeatable) compares models. The score is written to
+`evaluation/scores/`; `--compare` an earlier score file shows what changed and which fields
+went from right to wrong or back.
+
+**Changing the prompt, the schema or the default model:** run `dtrack eval --compare` the latest
+score file and commit the new score file. The tests fail until there is a score for the current
+prompt and default model (constitution rule 8). The [gold set README](evaluation/gold/README.md)
+explains the format. Its articles are synthetic, because this repository is public; keep real
+articles in a private gold set under `data/gold/` and pass `--gold data/gold`.
+
+Every logged request also records the model's dated version from Google's model list
+(`llm_calls.model_version`). You get a `warning:` when it changes, since the figures from the
+two versions may not be comparable.
+
+`dtrack reextract` brings stored articles up to the configured model and prompt. It replaces
+their reports and events, reusing answers `dtrack eval` already got, and prints every figure
+that changed. Use `--dry-run` first to see how many need a new request.
+
 ## The data
 
 | Table | One row per | Key columns |
 |---|---|---|
 | `articles` | piece of text received | full `text`, `url`, `fingerprint` (skips duplicates) |
-| `reports` | event *as one article describes it* | its own place names and numbers, `article_id`, `llm_model`, `prompt_version`, `geocode_status` |
+| `reports` | event *as one article describes it* | its own place names and numbers, `article_id`, `llm_model`, `prompt_version`, `geocode_status`, `confidence`, `flags`, `review_status` |
 | `events` | real-world disaster | headline figures, `hazard_code`, `location_id` (one per report for now; spec 005 merges them) |
 | `locations` | OpenStreetMap object | `lat`, `lon`, `osm_type` + `osm_id`, `display_name` |
 | `hazard_types` | hazard | our code → GLIDE code and EM-DAT classification key |
-| `llm_calls` | request sent to Gemini (retries included) | `input_text`, `raw_output`, `requested_model`, `served_model`, `status`, tokens; each report's `llm_call_id` points here |
+| `llm_calls` | request sent to Gemini (retries included) | `input_text`, `raw_output`, `requested_model`, `served_model`, `model_version`, `status`, tokens; each report's `llm_call_id` points here |
 | `geocode_cache` | question asked of Nominatim | the whole answer (`hits`) and when it was fetched |
 
 A missing number is stored as empty (`NULL`), never `0`: "no deaths reported" is not "zero deaths".
@@ -90,7 +141,8 @@ The database upgrades itself when a new version of the program needs new tables 
 2. Add a basemap: Browser panel › XYZ Tiles › OpenStreetMap.
 3. Layer Properties › Symbology › *Categorized* on `event_type` for a colour per hazard, or
    *Graduated* on `displaced` with size for bigger circles where more people are affected.
-4. Filter out rough points with `"precision" != 'region'`.
+4. Filter out rough points with `"precision" != 'region'`, or unchecked ones with
+   `"confidence" = 'high' OR "review_status" = 'accepted'`. Rejected reports are not exported.
 5. After a new run: right-click the layer › Refresh.
 
 Every feature carries `source_url` and `article_id`, so you can open the article behind any
@@ -102,6 +154,7 @@ dot. The full text is in the `articles` table.
 uv run pytest               # offline: no network, no API key, no real waiting, runs in seconds
 uv run pytest -m live       # real Gemini + Nominatim on the Assam sample (needs your key)
 uv run ruff check .
+uv run dtrack eval --compare evaluation/scores/<latest>.json   # after a prompt, schema or model change
 ```
 
 After changing `src/disaster_tracker/models.py`, add a migration, or the tests fail:

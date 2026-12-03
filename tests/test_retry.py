@@ -3,6 +3,7 @@
 import urllib.error
 
 import httpx
+import httpx2
 import pytest
 
 from conftest import Sleeps, google_error, http_error
@@ -42,9 +43,17 @@ class Flaky:
     lambda: httpx.ConnectError("connection refused"),
     lambda: httpx.ReadTimeout("read timed out"),
     lambda: TimeoutError("timed out"),
-], ids=["429", "500", "503", "httpx-connect", "httpx-timeout", "timeout"])
+    lambda: httpx2.ConnectTimeout("timed out"),
+    lambda: httpx2.ReadTimeout("timed out"),
+    lambda: httpx2.ConnectError("connection refused"),
+], ids=["429", "500", "503", "httpx-connect", "httpx-timeout", "timeout", "httpx2-connect-timeout",
+        "httpx2-read-timeout", "httpx2-connect"])
 def test_transient_gemini_errors_are_retried(make_error):
-    """S002-1.1: rate limit, 5xx, timeouts and connection failures from the real library count as transient."""
+    """S002-1.1: rate limit, 5xx, timeouts and connection failures from the real library count as transient.
+
+    google-genai raises httpx2 errors when httpx2 is installed (it is): a real timeout during spec 003's
+    verification was httpx2.ConnectTimeout, which the spec 002 check missed (spec 002 design, A1).
+    """
     assert is_transient_llm_error(make_error())
 
 

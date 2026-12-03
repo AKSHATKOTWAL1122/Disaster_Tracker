@@ -1,0 +1,55 @@
+{
+  "source": "synthetic",
+  "note": "'1.2 lakh' is 120,000 and 'eleven' is 11. Two districts, two events.",
+  "published": "2025-09-03",
+  "covers": [
+    "number-words",
+    "multi-event"
+  ],
+  "events": [
+    {
+      "label": "Supaul",
+      "event_type": "flood",
+      "landmark": [
+        null,
+        "Kosi"
+      ],
+      "place": [
+        null,
+        "Supaul"
+      ],
+      "district": "Supaul",
+      "state": "Bihar",
+      "country_code": "in",
+      "date": [
+        "2025-09-03",
+        "2025-09"
+      ],
+      "deaths": null,
+      "displaced": 120000,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Saharsa",
+      "event_type": "flood",
+      "place": [
+        null,
+        "Saharsa"
+      ],
+      "district": "Saharsa",
+      "state": "Bihar",
+      "country_code": "in",
+      "date": [
+        "2025-09-03",
+        "2025-09",
+        "2025-08-31",
+        "2025-08"
+      ],
+      "deaths": 11,
+      "displaced": null,
+      "shelters_damaged": 3500,
+      "is_current_event": true
+    }
+  ]
+}
