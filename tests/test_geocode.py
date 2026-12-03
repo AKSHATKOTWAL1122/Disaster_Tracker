@@ -188,3 +188,101 @@ def test_geocode_error_says_how_many_attempts_were_made():
     assert len(requests) == 3
     assert "HTTPError" in outcome.error and "502" in outcome.error
     assert outcome.error.endswith("(gave up after 3 attempts)")
+
+
+# ------------------------------------------------------- spec 004: what was found ----
+
+def ranked(lat, lon, rank, *, cls="place", typ="town", osm_type="node", osm_id=1, addresstype="town"):
+    """A hit as the live format=json gives it, with place_rank and addresstype (spec 004 design §7)."""
+    return {**hit(lat, lon, cls=cls, typ=typ, osm_type=osm_type, osm_id=osm_id), "place_rank": rank,
+            "addresstype": addresstype}
+
+
+@pytest.mark.parametrize("query_field, found, precision", [
+    # Live answers, 2026-12-03: "Dhemaji" is the district's boundary (rank 10, state_district).
+    ("place", ranked(27.59, 94.73, 10, cls="boundary", typ="administrative", osm_type="relation",
+                     addresstype="state_district"), "district"),
+    ("place", ranked(26.25, 92.34, 18), "local"),                              # Morigaon, the town
+    ("place", ranked(26.11, 90.86, 19, cls="waterway", typ="river", osm_type="way", addresstype="river"),
+     "landmark"),                                                              # a Brahmaputra segment
+    ("place", ranked(21.69, 72.59, 30, cls="railway", typ="station", addresstype="railway"), "local"),  # a node
+    ("district", ranked(26.2, 92.9, 8, cls="boundary", typ="administrative", addresstype="state"), "region"),
+    ("district", ranked(26.2, 92.9, 12, cls="boundary", typ="administrative", addresstype="county"), "district"),
+    ("landmark", ranked(30.3, 78.0, 30, cls="amenity", typ="hospital", addresstype="amenity"), "landmark"),
+    ("landmark", ranked(27.5, 94.6, 10, cls="boundary", typ="administrative"), "district"),
+    ("state", ranked(26.2, 92.9, 16, typ="city", addresstype="city"), "local"),
+    ("place", hit(27.48, 94.58), "local"),                                     # no rank: the query decides
+    ("district", hit(27.48, 94.58), "district"),
+])
+def test_precision_comes_from_the_object_found(query_field, found, precision):
+    """S004-4.1: class and place_rank decide: roads/rivers landmark, 5-9 region, 10-12 district, 13+ local."""
+    fields = dict(place=None, search_names=[], landmark=None, district=None, state=None)
+    fields[query_field] = "Query"
+    e = make_event(**fields)
+    assert geocode_event(e, FakeSearch({"Query": [found]})).match.precision == precision
+
+
+def test_a_country_is_never_a_match():
+    """S004-4.2: a rank-4 object (a country) is skipped, for any query; the next hit or query is used."""
+    country = ranked(22.0, 79.0, 4, cls="boundary", typ="administrative", osm_type="relation", addresstype="country")
+    e = make_event(place="India", district=None, state="Assam")
+    outcome = geocode_event(e, FakeSearch({"India": [country], "Assam": [country, ranked(26.2, 92.9, 8, osm_id=2)]}))
+    assert (outcome.match.query, outcome.match.osm_id) == ("Assam", 2)
+
+
+def test_a_business_is_never_a_match():
+    """S004-4.3: "Route 90" returned only a deli of that name (live, 2026-12-03): shops, offices, crafts are skipped."""
+    deli = ranked(30.49, 35.17, 30, cls="shop", typ="deli", addresstype="shop")
+    office = ranked(31.0, 35.0, 30, cls="office", typ="company", addresstype="office")
+    road = ranked(31.25, 35.2, 26, cls="highway", typ="trunk", osm_type="way", osm_id=90, addresstype="road")
+    e = make_event(place=None, landmark="Route 90", district=None, state="Southern District", country="Israel",
+                   country_code="il")
+    assert geocode_event(e, FakeSearch({"Route 90": [deli, office]})).status == "not_found"
+    assert geocode_event(e, FakeSearch({"Route 90": [deli, road]})).match.osm_id == 90
+    craft = ranked(26.25, 92.34, 30, cls="craft", typ="tailor", addresstype="craft")
+    assert geocode_event(make_event(), FakeSearch({"Dhemaji": [craft]})).status == "not_found"
+
+
+def test_the_rank_and_address_type_are_kept_on_the_location(sessions):
+    """S004-4.4: the matched object's place_rank and addresstype are stored on its location row."""
+    from sqlalchemy import select
+
+    from conftest import ASSAM_TEXT, FakeExtractor
+    from disaster_tracker.models import Location
+    from disaster_tracker.pipeline import ingest_article
+
+    dhemaji = ranked(27.59, 94.73, 10, cls="boundary", typ="administrative", osm_type="relation", osm_id=2026407,
+                     addresstype="state_district")
+    ingest_article(sessions, ASSAM_TEXT, extractor=FakeExtractor([make_event()]),
+                   search=FakeSearch({"Dhemaji": [dhemaji]}))
+    with sessions() as s:
+        location = s.scalars(select(Location)).one()
+    assert (location.place_rank, location.address_type, location.osm_id) == (10, "state_district", 2026407)
+
+
+def test_a_line_is_looked_up_politely():
+    """S004-6.1: /lookup next to /search, osm_ids W715, polygon_geojson, ~50 m; rate-limited, retried, identified."""
+    from disaster_tracker.geocode import lookup_url
+
+    waits = []
+
+    class CountingLimiter(RateLimiter):
+        def wait(self):
+            waits.append(1)
+
+    line = {"type": "LineString", "coordinates": [[92.7, 26.3], [93.0, 26.4]]}
+    opener, requests = flaky_opener(http_error(503), answer=[{"osm_type": "way", "osm_id": 715, "geojson": line}])
+    client = NominatimClient("https://nominatim.example/search", "disaster-tracker/0.1 (test)",
+                             limiter=CountingLimiter(), opener=opener, sleep=Sleeps())
+    assert client.geometry("way", 715) == line
+    url = urlsplit(requests[-1].full_url)
+    assert url.path == "/lookup"
+    assert parse_qs(url.query) == {"osm_ids": ["W715"], "format": ["json"], "polygon_geojson": ["1"],
+                                   "polygon_threshold": ["0.0005"]}
+    assert len(requests) == 2 and len(waits) == 2                    # retried, and every attempt rate-limited
+    assert all(r.get_header("User-agent") == "disaster-tracker/0.1 (test)" for r in requests)
+    assert lookup_url("https://nominatim.openstreetmap.org/search/") == "https://nominatim.openstreetmap.org/lookup"
+
+    empty, _ = flaky_opener(answer=[])
+    assert NominatimClient("https://n.example/search", "ua", limiter=CountingLimiter(), opener=empty).geometry(
+        "relation", 1) is None

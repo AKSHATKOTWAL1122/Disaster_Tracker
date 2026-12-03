@@ -20,7 +20,8 @@ from typing import Literal, Protocol
 Confidence = Literal["high", "medium", "low"]
 FIGURES = ("deaths", "displaced", "shelters_damaged")
 
-# How much each check lowers confidence. large_figure only sends the report to review (S003-6.1, 6.2).
+# How much each check lowers confidence (S004-3.4, which supersedes S003-6.1). large_figure only sends
+# the report to review (S003-6.2).
 SEVERITY: dict[str, Confidence | None] = {
     "not_in_text": "low",
     "bad_date": "low",
@@ -28,6 +29,11 @@ SEVERITY: dict[str, Confidence | None] = {
     "zero_figure": "medium",
     "total_of_others": "medium",
     "large_figure": None,
+    # Location checks (spec 004, R3). The two "unknown" ones only say a check couldn't run (design D11).
+    "outside_district": "low",
+    "outside_state": "low",
+    "district_unknown": None,
+    "state_unknown": None,
 }
 
 # At or above these, a figure dominates a map or a sum, so a person checks it (S003-5.5).
@@ -210,7 +216,7 @@ def check_events(events: Sequence[Checkable], text: str, reference: date) -> lis
 
 
 def confidence(flags: Sequence[Flag]) -> Confidence:
-    """low > medium > high: the most serious flag decides (S003-6.1)."""
+    """low > medium > high: the most serious flag decides (S004-3.4)."""
     severities = {SEVERITY[f.check] for f in flags}
     if "low" in severities:
         return "low"

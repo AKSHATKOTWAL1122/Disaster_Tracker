@@ -133,3 +133,25 @@ def test_a_real_request_records_the_listed_model_version(tmp_path, live_settings
         (call,) = s.scalars(select(LLMCall)).all()
     assert call.model_version == result.model_version
     assert re.fullmatch(r"\d[\w.-]*-\d{2}-\d{4}|\d{3}", call.model_version or ""), call.model_version
+
+
+# ------------------------------------------------------------------ spec 004 ----
+
+@pytest.mark.live
+def test_real_nominatim_ranks_give_the_precision_and_a_road_gives_a_line():
+    """S004-4.1, S004-6.1: real Nominatim: Dhemaji is a district, Morigaon a town; NH 715's line comes from /lookup."""
+    from conftest import make_event
+    from disaster_tracker.geocode import geocode_event
+
+    settings = load_settings()
+    client = NominatimClient(settings.nominatim_url, settings.nominatim_user_agent)
+    dhemaji = geocode_event(make_event(place="Dhemaji", district="Dhemaji"), client).match
+    assert (dhemaji.precision, dhemaji.feature_class, dhemaji.osm_type) == ("district", "boundary", "relation")
+    assert dhemaji.place_rank in (10, 11, 12)
+    morigaon = geocode_event(make_event(place="Morigaon", district="Morigaon"), client).match
+    assert (morigaon.precision, morigaon.place_rank) == ("local", 18)
+
+    road = geocode_event(make_event(place=None, landmark="NH 715", district=None, state="Assam"), client).match
+    assert road.precision == "landmark" and road.osm_type in ("way", "relation"), road
+    line = client.geometry(road.osm_type, road.osm_id)
+    assert line["type"] in ("LineString", "MultiLineString"), line["type"]

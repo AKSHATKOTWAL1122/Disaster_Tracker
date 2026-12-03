@@ -164,9 +164,109 @@ ASSAM_HITS = {
 
 
 @pytest.fixture
+def cli_settings(tmp_path):
+    """Settings for `main(...)` that use the same database file as the `sessions` fixture."""
+    from disaster_tracker.config import load_settings
+
+    return load_settings(env={"DT_DATABASE_URL": f"sqlite:///{tmp_path / 'test.db'}", "DT_DATA_DIR": str(tmp_path)})
+
+
+@pytest.fixture
 def sessions(tmp_path):
     """A fresh SQLite database file with tables and hazard types."""
     engine = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
     init_db(engine)
     yield session_factory(engine)
     engine.dispose()
+
+
+# ------------------------------------------------------------ gazetteer (spec 004) ----
+# Synthetic boundaries in the GADM and geoBoundaries layouts: rectangles near the real places,
+# so the Assam fakes above fall where they should. No real boundary data (its licence forbids it).
+
+def box(west: float, south: float, east: float, north: float) -> dict:
+    return {"type": "Polygon", "coordinates": [[[west, south], [east, south], [east, north], [west, north],
+                                                [west, south]]]}
+
+
+def gadm2(gid: str, name: str, geometry: dict, *, state: str = "Assam", gid1: str = "IND.4_1",
+          variants: str = "NA", gid0: str = "IND", hasc: str = "NA") -> dict:
+    """A GADM level-2 feature, with GADM's own spellings and 'NA' for missing values."""
+    props = {"GID_2": gid, "GID_0": gid0, "COUNTRY": "India", "GID_1": gid1, "NAME_1": state, "NL_NAME_1": "NA",
+             "NAME_2": name, "VARNAME_2": variants, "NL_NAME_2": "NA", "TYPE_2": "District",
+             "ENGTYPE_2": "District", "CC_2": "NA", "HASC_2": hasc}
+    return {"type": "Feature", "properties": props, "geometry": geometry}
+
+
+def gadm1(gid: str, name: str, geometry: dict, *, gid0: str = "IND") -> dict:
+    props = {"GID_1": gid, "GID_0": gid0, "COUNTRY": "India", "NAME_1": name, "VARNAME_1": "NA",
+             "NL_NAME_1": "NA", "TYPE_1": "State", "ENGTYPE_1": "State", "CC_1": "NA", "HASC_1": "NA"}
+    return {"type": "Feature", "properties": props, "geometry": geometry}
+
+
+def geoboundary(shape_id: str, name: str, level: int, geometry: dict, *, group: str = "IND",
+                iso: str = "") -> dict:
+    props = {"shapeName": name, "shapeISO": iso, "shapeID": shape_id, "shapeGroup": group,
+             "shapeType": f"ADM{level}"}
+    return {"type": "Feature", "properties": props, "geometry": geometry}
+
+
+CRS84 = {"type": "name", "properties": {"name": "urn:ogc:def:crs:OGC:1.3:CRS84"}}
+
+# Assam (92-96 E, 24.5-28 N) and a western state with a second Bilaspur.
+ASSAM_DISTRICTS = [
+    gadm2("IND.4.7_1", "Dhemaji", box(94.2, 27.3, 95.5, 27.9), hasc="IN.AS.DM"),        # Dhemaji hit: 27.48, 94.58
+    gadm2("IND.4.21_1", "Morigaon", box(92.0, 26.1, 92.6, 26.5), hasc="IN.AS.MA"),      # Morigaon hit: 26.25, 92.34
+    gadm2("IND.4.22_1", "Nagaon", box(92.6, 25.9, 93.4, 26.6), variants="Nowgong"),
+    gadm2("IND.4.10_1", "DimaHasao", box(92.5, 24.9, 93.5, 25.6)),                       # Haflong hit: 25.17, 93.02
+    gadm2("IND.4.15_1", "KamrupMetropolitan", box(91.5, 26.0, 92.0, 26.3), variants="Kampur,Ramrup"),
+    gadm2("IND.13.1_1", "Bilaspur", box(76.5, 31.2, 77.0, 31.6), state="HimachalPradesh", gid1="IND.13_1"),
+    gadm2("IND.7.7_1", "Bilaspur", box(81.8, 22.0, 82.6, 22.8), state="Chhattisgarh", gid1="IND.7_1"),
+    # One district cut in two parts, the second under one of GADM's codes for disputed areas.
+    gadm2("IND.3.1_1", "Anjaw", box(96.5, 27.8, 96.8, 28.1), state="ArunachalPradesh", gid1="IND.3_1"),
+    gadm2("Z07.3.1_1", "Anjaw", box(96.8, 27.8, 97.4, 28.3), state="ArunachalPradesh", gid1="Z07.3_1", gid0="Z07"),
+]
+ASSAM_STATES = [
+    gadm1("IND.4_1", "Assam", box(89.7, 24.1, 96.1, 28.0)),
+    gadm1("IND.13_1", "HimachalPradesh", box(75.5, 30.3, 79.0, 33.3)),
+    gadm1("IND.7_1", "Chhattisgarh", box(80.2, 17.7, 84.4, 24.1)),
+]
+
+
+def feature_collection(features: list[dict], crs: dict | None = CRS84) -> dict:
+    collection: dict[str, Any] = {"type": "FeatureCollection", "name": "test"}
+    if crs is not None:
+        collection["crs"] = crs
+    collection["features"] = features
+    return collection
+
+
+def write_boundaries(path: Path, features: list[dict], **kwargs: Any) -> Path:
+    import json
+
+    path.write_text(json.dumps(feature_collection(features, **kwargs)), encoding="utf-8")
+    return path
+
+
+def load_assam_gazetteer(sessions, folder: Path, *, states: bool = False) -> None:
+    """GADM-layout districts (and states) of the synthetic Assam into the database."""
+    from disaster_tracker.gazetteer import load, read_boundary_file
+
+    load(sessions, read_boundary_file(write_boundaries(folder / "gadm41_IND_2.json", ASSAM_DISTRICTS)))
+    if states:
+        load(sessions, read_boundary_file(write_boundaries(folder / "gadm41_IND_1.json", ASSAM_STATES)))
+
+
+class FakeGeometry:
+    """A GeometryFn: canned GeoJSON lines per (osm_type, osm_id); records calls."""
+
+    def __init__(self, lines: dict[tuple[str, int], dict] | None = None, fail: bool = False):
+        self.lines = lines or {}
+        self.fail = fail
+        self.calls: list[tuple[str, int]] = []
+
+    def __call__(self, osm_type: str, osm_id: int) -> dict | None:
+        self.calls.append((osm_type, osm_id))
+        if self.fail:
+            raise OSError("Nominatim unreachable")
+        return self.lines.get((osm_type, osm_id))

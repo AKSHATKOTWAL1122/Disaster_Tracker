@@ -25,6 +25,8 @@ pbpaste | uv run dtrack ingest            # or pipe text in (macOS clipboard)
 uv run dtrack ingest                      # or paste, then press Enter and Control+D
 uv run dtrack batch articles/ more.jsonl  # many articles: .txt files, .jsonl files, folders
 uv run dtrack regeocode                   # try again the places whose lookup failed with an error
+uv run dtrack gazetteer load gadm41_IND_2.json.zip   # official district boundaries (see below)
+uv run dtrack locate                      # give stored reports their district codes and location checks
 uv run dtrack review                      # list the reports flagged for a person to check
 uv run dtrack review --accept 4 --reject 7
 uv run dtrack eval                        # score the model and prompt against the gold set
@@ -32,8 +34,8 @@ uv run dtrack reextract --dry-run         # what a new model or prompt would re-
 uv run dtrack export                      # rebuild the map layer only (no LLM, no key needed)
 ```
 
-Data goes to `data/` (the `disaster_tracker.db` database and the `disaster_events.geojson`
-layer). Change the location in `.env`. Pasting the same article twice costs nothing: it's
+Data goes to `data/` (the `disaster_tracker.db` database, the `disaster_events.geojson` points
+and the `disaster_landmarks.geojson` lines). Change the location in `.env`. Pasting the same article twice costs nothing: it's
 recognised by its text and skipped.
 
 ### Many articles at once
@@ -78,10 +80,47 @@ flag for a person to look at:
 | total of others | a figure equal to the sum of other events' figures in the same article | medium |
 | large figure | ≥ 100 deaths, ≥ 100,000 displaced or ≥ 10,000 shelters | (needs review) |
 
+With district boundaries loaded (next section), the place is checked too:
+
+| Check | Flags | Confidence |
+|---|---|---|
+| outside district | the point is more than 2 km outside the district the article names | low |
+| outside state | the point is more than 2 km outside the state the article names | low |
+| district / state unknown | a name the boundary file doesn't have (often a district newer than the file) | (information only) |
+
 Each report gets a `confidence` (high, medium or low: the most serious flag decides). Reports
 that aren't high, or have a large figure, go to the review queue. `dtrack review` lists them
 with the sentences that name the place. `--accept` keeps a report on the map, and `--reject`
 takes it off the map but keeps it in the database.
+
+### District boundaries and codes
+
+Load the official district and state boundaries of the countries you track. Every point then
+gets the code and name of the district and state it falls in, the checks above, and a fallback:
+when OpenStreetMap can't find a place but the article names its district, the event is put inside
+that district. Two sources work; download one (they are not included, for licence reasons):
+
+| Source | Download | Licence | Notes |
+|---|---|---|---|
+| [GADM 4.1](https://gadm.org) | `https://geodata.ucdavis.edu/gadm/gadm4.1/json/gadm41_IND_2.json.zip` (districts) and `…_IND_1.json.zip` (states) | non-commercial use; no redistribution | every country; other spellings of names; India's districts predate 2016 splits (no Majuli) |
+| [geoBoundaries](https://www.geoboundaries.org) | the `simplifiedGeometryGeoJSON` link at `https://www.geoboundaries.org/api/current/gbOpen/IND/ADM2/` (and `ADM1`) | per country (India: ODbL; Israel: CC0) | India's 2021 districts; load ADM1 too, or a repeated district name (Bilaspur) can't be told apart |
+
+```bash
+uv run dtrack gazetteer load ~/Downloads/gadm41_IND_2.json.zip
+uv run dtrack gazetteer load ~/Downloads/gadm41_IND_1.json.zip
+uv run dtrack gazetteer                   # what is loaded
+uv run dtrack locate                      # bring reports already saved up to date
+```
+
+Each country uses one source, so codes never mix (`--replace` switches). Districts are matched
+by name, tolerating spelling ("Marigaon" finds Morigaon, "Nowgong" finds Nagaon). The codes are
+the file's own (GADM `IND.4.21_1`, with HASC `IN.AS.MA`); Census of India and LGD codes are not
+in either file. `dtrack locate` asks Nominatim only for places not in its cache and never calls
+Gemini. A reviewer's accept or reject is kept.
+
+Precision now comes from what OpenStreetMap found, not from which name matched: a district
+boundary is `district`, a town is `local`, a road or river is `landmark`. Roads and rivers matched
+as landmarks also get their line, written to `disaster_landmarks.geojson`.
 
 ## Measuring accuracy
 
@@ -117,9 +156,10 @@ that changed. Use `--dry-run` first to see how many need a new request.
 | Table | One row per | Key columns |
 |---|---|---|
 | `articles` | piece of text received | full `text`, `url`, `fingerprint` (skips duplicates) |
-| `reports` | event *as one article describes it* | its own place names and numbers, `article_id`, `llm_model`, `prompt_version`, `geocode_status`, `confidence`, `flags`, `review_status` |
+| `reports` | event *as one article describes it* | its own place names and numbers, `article_id`, `llm_model`, `prompt_version`, `geocode_status`, `admin_source` + `admin1_code` + `admin2_code`, `confidence`, `flags`, `review_status` |
 | `events` | real-world disaster | headline figures, `hazard_code`, `location_id` (one per report for now; spec 005 merges them) |
-| `locations` | OpenStreetMap object | `lat`, `lon`, `osm_type` + `osm_id`, `display_name` |
+| `locations` | OpenStreetMap object, or district placed from the boundaries | `lat`, `lon`, `osm_type` + `osm_id`, `display_name`, `place_rank`, `geometry` (a road's or river's line, WKB); `geocoder` + `admin_code` for a district point |
+| `admin_areas` | district or state from a boundary file | `source`, `level` (1 state, 2 district), `code`, `name`, `parent_code`, `country_code`, `geometry` (WKB) |
 | `hazard_types` | hazard | our code → GLIDE code and EM-DAT classification key |
 | `llm_calls` | request sent to Gemini (retries included) | `input_text`, `raw_output`, `requested_model`, `served_model`, `model_version`, `status`, tokens; each report's `llm_call_id` points here |
 | `geocode_cache` | question asked of Nominatim | the whole answer (`hits`) and when it was fetched |
@@ -144,6 +184,10 @@ The database upgrades itself when a new version of the program needs new tables 
 4. Filter out rough points with `"precision" != 'region'`, or unchecked ones with
    `"confidence" = 'high' OR "review_status" = 'accepted'`. Rejected reports are not exported.
 5. After a new run: right-click the layer › Refresh.
+6. Roads and rivers: add `data/disaster_landmarks.geojson` too. Same properties, drawn as lines.
+7. Districts: with boundaries loaded, `admin2_name` and `admin2_code` are on every point. To
+   count events per district, load the boundary file you downloaded as a layer and join on
+   `GID_2` (GADM) or `shapeID` (geoBoundaries) = `admin2_code`.
 
 Every feature carries `source_url` and `article_id`, so you can open the article behind any
 dot. The full text is in the `articles` table.
@@ -152,7 +196,7 @@ dot. The full text is in the `articles` table.
 
 ```bash
 uv run pytest               # offline: no network, no API key, no real waiting, runs in seconds
-uv run pytest -m live       # real Gemini + Nominatim on the Assam sample (needs your key)
+uv run pytest -m live       # real Gemini + Nominatim (needs your key)
 uv run ruff check .
 uv run dtrack eval --compare evaluation/scores/<latest>.json   # after a prompt, schema or model change
 ```

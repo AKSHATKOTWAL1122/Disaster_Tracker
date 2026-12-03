@@ -11,6 +11,10 @@ and each report records the llm_calls row its answer came from.
 
 Spec 003: every report is checked (checks.py) and saved with its flags, confidence and review
 status. `save_reports` is shared with `dtrack reextract`, so both save in exactly the same way.
+
+Spec 004: after geocoding, every event is located (locate.py): placed from the gazetteer when
+Nominatim can't, given its district and state codes, checked against the district and state the
+article names, and a landmark's line fetched. Also before the transaction, for the same reason.
 """
 
 from __future__ import annotations
@@ -26,11 +30,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from disaster_tracker.articles import fingerprint, normalize_url
 from disaster_tracker.checks import Flag, check_events, confidence, needs_review
 from disaster_tracker.extract import Extraction, Extractor
-from disaster_tracker.geocode import GeocodeMatch, GeocodeOutcome, SearchFn, geocode_event
-from disaster_tracker.models import Article, Event, Location, Report, utcnow
+from disaster_tracker.geocode import GeocodeOutcome, SearchFn, geocode_event
+from disaster_tracker.locate import AdminPlace, Located, Locator, admin_columns, location_for
+from disaster_tracker.models import Article, Event, Report, utcnow
 from disaster_tracker.schema import DisasterEvent
-
-GEOCODER = "nominatim"
 
 
 class EmptyArticleError(ValueError):
@@ -52,8 +55,9 @@ class ReportOutcome:
     event: DisasterEvent
     geocode: GeocodeOutcome
     flags: tuple[Flag, ...] = ()          # sanity checks (S003-5.6)
-    confidence: str | None = None         # high / medium / low (S003-6.1)
+    confidence: str | None = None         # high / medium / low (S004-3.4)
     review_status: str | None = None      # pending, or None (S003-6.2)
+    admin: AdminPlace | None = None       # the district and state the point is in (S004-2.1)
 
 
 @dataclass(frozen=True)
@@ -71,26 +75,6 @@ class IngestResult:
 def _find_by_fingerprint(sessions: sessionmaker[Session], fp: str) -> int | None:
     with sessions() as session:
         return session.scalar(select(Article.id).where(Article.fingerprint == fp))
-
-
-def location_for(session: Session, match: GeocodeMatch) -> Location:
-    """Reuse the row for this OSM object if there is one (S001-4.4), otherwise create it."""
-    if match.osm_type is not None and match.osm_id is not None:
-        existing = session.scalar(
-            select(Location).where(
-                Location.geocoder == GEOCODER,
-                Location.osm_type == match.osm_type,
-                Location.osm_id == match.osm_id,
-            )
-        )
-        if existing is not None:
-            return existing
-    location = Location(
-        geocoder=GEOCODER, osm_type=match.osm_type, osm_id=match.osm_id, lat=match.lat, lon=match.lon,
-        feature_class=match.feature_class, feature_type=match.feature_type, display_name=match.display_name,
-    )
-    session.add(location)
-    return location
 
 
 def _place_and_figures(e: DisasterEvent) -> dict:
@@ -111,6 +95,7 @@ def ingest_article(
     search: SearchFn,
     meta: ArticleMeta | None = None,
     now: Callable[[], datetime] = utcnow,
+    locator: Locator | None = None,
 ) -> IngestResult:
     meta = meta or ArticleMeta()
     if not text.strip():
@@ -123,7 +108,7 @@ def ingest_article(
     extraction = extractor.extract(text)
     # Geocode before opening the transaction. At 1 request/second this takes seconds, and
     # SQLite would block other writers for all of that time.
-    geocodes = [geocode_event(e, search) for e in extraction.events]
+    located = locate_all(extraction.events, search, locator)
 
     timestamp = now()
     try:
@@ -133,7 +118,7 @@ def ingest_article(
                 title=meta.title, outlet=meta.outlet, published_on=meta.published_on, ingested_at=timestamp,
             )
             session.add(article)
-            outcomes = save_reports(session, article, extraction, geocodes, timestamp)
+            outcomes = save_reports(session, article, extraction, located, timestamp)
             article_id = article.id
     except IntegrityError as err:
         # Another process stored the same text between our check and our insert. Only the
@@ -144,25 +129,35 @@ def ingest_article(
 
     return IngestResult(article_id=article_id, duplicate=False, model=extraction.model,
                         prompt_version=extraction.prompt_version, model_version=extraction.model_version,
-                        outcomes=outcomes, cached=extraction.cached, warnings=extraction.warnings)
+                        outcomes=outcomes, cached=extraction.cached,
+                        warnings=extraction.warnings + tuple(w for loc in located for w in loc.warnings))
 
 
-def save_reports(session: Session, article: Article, extraction: Extraction, geocodes: list[GeocodeOutcome],
+def locate_all(events: list[DisasterEvent], search: SearchFn, locator: Locator | None) -> list[Located]:
+    """Geocode, then locate, every event (S001-6; S004-2 to 6). Never raises: failures are statuses."""
+    locator = locator or Locator()
+    return [locator.locate(e, geocode_event(e, search)) for e in events]
+
+
+def save_reports(session: Session, article: Article, extraction: Extraction, located: list[Located],
                  timestamp: datetime) -> tuple[ReportOutcome, ...]:
-    """Add one report and one event per extracted event to `article`, checked (spec 001 §5; S003-5, 6).
+    """Add one report and one event per extracted event to `article`, checked (spec 001 §5; S003-5, 6; S004-3).
 
     Runs inside the caller's transaction. Flushes, so the returned outcomes carry their IDs.
     """
     reference = article.published_on or timestamp.date()
     all_flags = check_events(extraction.events, article.text, reference)
-    saved: list[tuple[Report, DisasterEvent, GeocodeOutcome, list[Flag]]] = []
-    for e, geo, flags in zip(extraction.events, geocodes, all_flags, strict=True):
-        location = location_for(session, geo.match) if geo.match else None
+    saved: list[tuple[Report, DisasterEvent, Located, list[Flag]]] = []
+    for e, loc, figure_flags in zip(extraction.events, located, all_flags, strict=True):
+        geo = loc.geocode
+        flags = figure_flags + list(loc.flags)
+        location = location_for(session, geo.match, loc.geometry) if geo.match else None
         shared = _place_and_figures(e)
+        codes = admin_columns(loc.admin)
         level = confidence(flags)
         # One new event per report until spec 005 merges them (S001-4.3).
         event = Event(hazard_code=e.event_type, location=location, confidence=level,
-                      created_at=timestamp, updated_at=timestamp, **shared)
+                      created_at=timestamp, updated_at=timestamp, **codes, **shared)
         report = Report(
             article=article, event=event, location=location, hazard_code=e.event_type,
             search_names=list(e.search_names),
@@ -174,10 +169,11 @@ def save_reports(session: Session, article: Article, extraction: Extraction, geo
             llm_call_id=extraction.llm_call_id, extracted_at=timestamp,
             confidence=level, flags=[f.as_dict() for f in flags],
             review_status="pending" if needs_review(flags) else None,
-            **shared,
+            **codes, **shared,
         )
         session.add_all([event, report])
-        saved.append((report, e, geo, flags))
+        saved.append((report, e, loc, flags))
     session.flush()   # assigns IDs; any constraint error surfaces here and rolls back
-    return tuple(ReportOutcome(r.id, r.event_id, e, geo, tuple(flags), r.confidence, r.review_status)
-                 for r, e, geo, flags in saved)
+    return tuple(ReportOutcome(r.id, r.event_id, e, loc.geocode, tuple(flags), r.confidence, r.review_status,
+                               loc.admin)
+                 for r, e, loc, flags in saved)

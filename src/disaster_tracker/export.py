@@ -1,8 +1,12 @@
-"""GeoJSON point layer for QGIS (spec 001, R7; design §8).
+"""GeoJSON layers for QGIS (spec 001, R7; design §8. Spec 004: area codes, the landmarks layer).
 
 Rebuilt from the whole database on every run. Only CURRENT events with coordinates go
 on the map, and not events whose every report a reviewer rejected (S003-6.5). The rest stay in
 the database.
+
+    disaster_events.geojson       one Point per mapped event
+    disaster_landmarks.geojson    the same events whose road, river or site has a line or area (S004-6.3)
+
 QGIS: drag the file in, or Layer > Add Layer > Add Vector Layer.
 """
 
@@ -13,10 +17,11 @@ import os
 from pathlib import Path
 from typing import Any
 
+import shapely
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload, sessionmaker
 
-from disaster_tracker.models import Event, Report
+from disaster_tracker.models import AdminArea, Event, Report
 
 # Property names the legacy export used. Kept so existing QGIS styles keep working (S001-7.2).
 LEGACY_PROPERTIES = (
@@ -24,11 +29,29 @@ LEGACY_PROPERTIES = (
     "deaths", "displaced", "shelters_damaged", "is_current_event", "summary", "geocoded_from", "precision",
 )
 NEW_PROPERTIES = ("glide_code", "emdat_key", "emdat_subgroup", "source_url", "article_id", "report_count",
-                  "confidence", "review_status")
+                  "confidence", "review_status",
+                  "admin_source", "admin1_code", "admin1_name", "admin2_code", "admin2_name")    # spec 004
 REJECTED = "rejected"
 
+class AreaNames:
+    """Area names as the gazetteer spells them, by (source, level, code) (S004-8.1).
 
-def _feature(event: Event) -> dict[str, Any]:
+    A state with no level-1 row (GADM level 2 loaded alone) is named by its districts' parent name.
+    """
+
+    def __init__(self, session: Session):
+        self._names = {(src, level, code): name for src, level, code, name in session.execute(
+            select(AdminArea.source, AdminArea.level, AdminArea.code, AdminArea.name))}
+        for src, code, name in session.execute(
+                select(AdminArea.source, AdminArea.parent_code, AdminArea.parent_name)
+                .where(AdminArea.level == 2, AdminArea.parent_code.is_not(None)).distinct()):
+            self._names.setdefault((src, 1, code), name)
+
+    def get(self, source: str | None, level: int, code: str | None) -> str | None:
+        return self._names.get((source, level, code)) if source and code else None
+
+
+def _properties(event: Event, names: AreaNames) -> dict[str, Any]:
     location = event.location
     assert location is not None  # the query only selects events with a location
     first: Report | None = event.reports[0] if event.reports else None
@@ -58,18 +81,38 @@ def _feature(event: Event) -> dict[str, Any]:
         "report_count": len(event.reports),
         "confidence": event.confidence,               # high / medium / low; null = not checked (S003-6.5)
         "review_status": first.review_status if first else None,
+        # Where the point is, in official codes (S004-8.1). Names as the gazetteer spells them.
+        "admin_source": event.admin_source,
+        "admin1_code": event.admin1_code,
+        "admin1_name": names.get(event.admin_source, 1, event.admin1_code),
+        "admin2_code": event.admin2_code,
+        "admin2_name": names.get(event.admin_source, 2, event.admin2_code),
     }
+    return properties
+
+
+def _feature(event: Event, names: AreaNames) -> dict[str, Any]:
+    location = event.location
+    assert location is not None  # the query only selects events with a location
     return {
         "type": "Feature",
         # GeoJSON order is [lon, lat] (x, y). Easy to get backwards!
         "geometry": {"type": "Point", "coordinates": [location.lon, location.lat]},
-        "properties": properties,
+        "properties": _properties(event, names),
     }
 
 
-def build_feature_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
-    with sessions() as session:
-        events = session.scalars(
+def _landmark_feature(event: Event, names: AreaNames) -> dict[str, Any] | None:
+    """The event's road, river or site as a line or area, if its location has one (S004-6.3)."""
+    location = event.location
+    if location is None or location.geometry is None:
+        return None
+    geometry = json.loads(shapely.to_geojson(shapely.from_wkb(location.geometry)))
+    return {"type": "Feature", "geometry": geometry, "properties": _properties(event, names)}
+
+
+def _mapped_events(session: Session) -> list[Event]:
+    return list(session.scalars(
             select(Event)
             .where(Event.location_id.is_not(None), Event.is_current.is_(True),
                    # at least one report a reviewer hasn't rejected (S003-6.5)
@@ -80,8 +123,20 @@ def build_feature_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
                 selectinload(Event.reports).joinedload(Report.article),
             )
             .order_by(Event.id)
-        ).all()
-        features = [_feature(e) for e in events]
+        ).all())
+
+
+def build_feature_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
+    with sessions() as session:
+        names = AreaNames(session)
+        features = [_feature(e, names) for e in _mapped_events(session)]
+    return {"type": "FeatureCollection", "features": features}
+
+
+def build_landmark_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
+    with sessions() as session:
+        names = AreaNames(session)
+        features = [f for e in _mapped_events(session) if (f := _landmark_feature(e, names)) is not None]
     return {"type": "FeatureCollection", "features": features}
 
 
@@ -97,8 +152,11 @@ def write_atomically(path: Path, content: str) -> None:
     os.replace(tmp, path)
 
 
-def export_geojson(sessions: sessionmaker[Session], path: Path) -> int:
-    """Write the map layer and return the number of features."""
+def export_geojson(sessions: sessionmaker[Session], path: Path, landmarks_path: Path | None = None) -> int:
+    """Write the point layer, and the landmarks layer if a path is given. Returns the number of points."""
     collection = build_feature_collection(sessions)
     write_atomically(path, json.dumps(collection, indent=2, ensure_ascii=False))
+    if landmarks_path is not None:
+        lines = build_landmark_collection(sessions)
+        write_atomically(landmarks_path, json.dumps(lines, indent=2, ensure_ascii=False))
     return len(collection["features"])

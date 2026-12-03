@@ -20,10 +20,11 @@ from sqlalchemy.orm import Session, sessionmaker
 from disaster_tracker.articles import fingerprint
 from disaster_tracker.checks import label
 from disaster_tracker.extract import PROMPT_VERSION, Extractor
-from disaster_tracker.geocode import SearchFn, geocode_event
+from disaster_tracker.geocode import SearchFn
 from disaster_tracker.llm_calls import OK
+from disaster_tracker.locate import Locator
 from disaster_tracker.models import Article, Event, LLMCall, Report, utcnow
-from disaster_tracker.pipeline import ReportOutcome, save_reports
+from disaster_tracker.pipeline import ReportOutcome, locate_all, save_reports
 from disaster_tracker.retry import describe
 from disaster_tracker.schema import DisasterEvent
 from disaster_tracker.scoring import event_side, pair
@@ -113,7 +114,7 @@ class Reextracted:
 
 
 def reextract_article(sessions: sessionmaker[Session], article_id: int, *, extractor: Extractor, search: SearchFn,
-                      now: Callable[[], datetime] = utcnow) -> Reextracted:
+                      now: Callable[[], datetime] = utcnow, locator: Locator | None = None) -> Reextracted:
     """Replace one article's reports and events with ones from a new answer, in one transaction (S003-7.3)."""
     with sessions() as session:
         article = session.get_one(Article, article_id)
@@ -121,7 +122,7 @@ def reextract_article(sessions: sessionmaker[Session], article_id: int, *, extra
         old = [report_as_event(r) for r in article.reports]
 
     extraction = extractor.extract(text)                          # stored answer if there is one (S003-7.2)
-    geocodes = [geocode_event(e, search) for e in extraction.events]   # outside the transaction, as at ingest
+    located = locate_all(extraction.events, search, locator)      # outside the transaction, as at ingest (S004-7.4)
 
     with sessions.begin() as session:
         article = session.get_one(Article, article_id)
@@ -135,9 +136,9 @@ def reextract_article(sessions: sessionmaker[Session], article_id: int, *, extra
                 session.delete(event)
         session.flush()
         session.expire(article, ["reports"])
-        outcomes = save_reports(session, article, extraction, geocodes, now())
-    return Reextracted(article_id, extraction.cached, outcomes,
-                       tuple(changes(old, [o.event for o in outcomes])), extraction.warnings)
+        outcomes = save_reports(session, article, extraction, located, now())
+    return Reextracted(article_id, extraction.cached, outcomes, tuple(changes(old, [o.event for o in outcomes])),
+                       extraction.warnings + tuple(w for loc in located for w in loc.warnings))
 
 
 @dataclass

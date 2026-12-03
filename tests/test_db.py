@@ -3,18 +3,19 @@ from sqlalchemy import inspect
 from disaster_tracker.db import init_db, make_engine
 
 ALL_TABLES = {"articles", "reports", "events", "locations", "hazard_types",   # the data model (spec 001)
+              "admin_areas",                                                   # the gazetteer (spec 004)
               "llm_calls", "geocode_cache", "alembic_version"}                 # log, cache, migrations (spec 002)
 
 
 def test_four_tables_plus_hazard_lookup(tmp_path):
-    """S002-8.4: the four data tables and hazard_types, plus only the LLM log, the geocode cache and Alembic's table."""
+    """S004-9.2: the four data tables, hazard_types and admin_areas, plus only the log, cache and Alembic's table."""
     engine = make_engine(f"sqlite:///{tmp_path / 'nested' / 'folder' / 'x.db'}")  # folder is created
     init_db(engine)
     assert set(inspect(engine).get_table_names()) == ALL_TABLES
 
 
 def test_key_columns_and_constraints(tmp_path):
-    """S002-8.4: fingerprint is unique, figures are nullable, locations are unique per OSM object."""
+    """S004-9.2: fingerprint is unique, figures are nullable, locations are unique per OSM object and per area."""
     engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
     init_db(engine)
     insp = inspect(engine)
@@ -32,10 +33,13 @@ def test_key_columns_and_constraints(tmp_path):
 
     location_uniques = [set(u["column_names"]) for u in insp.get_unique_constraints("locations")]
     assert {"osm_type", "osm_id", "geocoder"} in location_uniques
+    assert any(i["unique"] and i["column_names"] == ["geocoder", "admin_code"] for i in insp.get_indexes("locations"))
+    area_uniques = [set(u["column_names"]) for u in insp.get_unique_constraints("admin_areas")]
+    assert {"source", "level", "code"} in area_uniques
 
 
 def test_init_db_can_run_twice(tmp_path):
-    """S002-8.4: starting up again on an existing database changes nothing and doesn't fail."""
+    """S004-9.2: starting up again on an existing database changes nothing and doesn't fail."""
     engine = make_engine(f"sqlite:///{tmp_path / 'x.db'}")
     init_db(engine)
     init_db(engine)

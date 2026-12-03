@@ -99,3 +99,30 @@ def test_old_and_unlocated_events_stay_in_the_database_but_off_the_map(sessions,
     from disaster_tracker.models import Event
     with sessions() as s:
         assert s.scalar(select(func.count()).select_from(Event)) == 3
+
+
+def test_points_carry_the_official_district_and_state(sessions, tmp_path):
+    """S004-8.1: admin_source, admin1/2 codes and the gazetteer's names on every point; empty without a gazetteer."""
+    from conftest import load_assam_gazetteer
+    from disaster_tracker.gazetteer import Gazetteer
+    from disaster_tracker.locate import Locator
+
+    load_assam_gazetteer(sessions, tmp_path)
+    ingest_article(sessions, ASSAM_TEXT, extractor=FakeExtractor(ASSAM_EVENTS), search=FakeSearch(ASSAM_HITS),
+                   locator=Locator(Gazetteer(sessions)))
+    ingest_article(sessions, ASSAM_TEXT + " Elsewhere.", extractor=FakeExtractor([make_event(place="Far")]),
+                   search=FakeSearch({"Far": [{**ASSAM_HITS["Dhemaji"][0], "lat": "10", "lon": "80",
+                                               "osm_id": 999}]}))
+    path = tmp_path / "events.geojson"
+    export_geojson(sessions, path)
+    props = [f["properties"] for f in json.loads(path.read_text())["features"]]
+    area = [(p["admin_source"], p["admin2_code"], p["admin2_name"], p["admin1_code"], p["admin1_name"]) for p in props]
+    assert area == [
+        ("gadm", "IND.4.7_1", "Dhemaji", "IND.4_1", "Assam"),
+        ("gadm", "IND.4.21_1", "Morigaon", "IND.4_1", "Assam"),
+        ("gadm", "IND.4.10_1", "DimaHasao", "IND.4_1", "Assam"),     # as the gazetteer spells it
+        (None, None, None, None, None),                               # in no area
+    ]
+    assert props[2]["district"] == "Dima Hasao"                       # the article's spelling is kept
+    for p in props:
+        assert set(LEGACY_PROPERTIES) <= set(p)

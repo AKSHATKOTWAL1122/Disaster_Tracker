@@ -151,3 +151,29 @@ def test_a_spec002_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
     assert (report.confidence, report.flags, report.review_status, report.reviewed_at) == (None, None, None, None)
     assert event.confidence is None
     assert (call.id, call.status, call.model_version) == (7, "ok", None)
+
+
+def test_a_spec003_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
+    """S004-9.1: a spec 003 database (revision 0003) is upgraded; rows are kept, with no codes, rank or line yet."""
+    from disaster_tracker.models import AdminArea, Event, Location
+
+    engine = make_spec001_database(tmp_path / "old.db")
+    with engine.begin() as connection:
+        command.stamp(alembic_config(connection), "0001")
+        command.upgrade(alembic_config(connection), "0003")
+        connection.execute(text("UPDATE reports SET confidence = 'high', flags = '[]'"))
+    assert revision(engine) == "0003"
+
+    init_db(engine)
+
+    assert revision(engine) == HEAD and schema_differences(engine) == []
+    with session_factory(engine)() as s:
+        report = s.scalars(select(Report)).one()
+        event = s.scalars(select(Event)).one()
+        location = s.scalars(select(Location)).one()
+        assert s.scalars(select(AdminArea)).all() == []
+    assert (report.confidence, report.flags, report.deaths) == ("high", [], None)
+    assert (report.admin_source, report.admin1_code, report.admin2_code) == (None, None, None)
+    assert (event.admin_source, event.admin2_code) == (None, None)
+    assert (location.osm_id, location.place_rank, location.address_type, location.admin_code,
+            location.geometry) == (101, None, None, None, None)

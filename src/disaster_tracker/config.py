@@ -1,4 +1,4 @@
-"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8)."""
+"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8; spec 004 §12)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ DEFAULT_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 DEFAULT_USER_AGENT = "disaster-tracker/0.1 (spec-driven learning project)"
 DEFAULT_GEOCODE_CACHE_DAYS = 90
+LANDMARKS_FILE = "disaster_landmarks.geojson"
 
 
 class ConfigError(Exception):
@@ -31,6 +32,12 @@ class Settings:
     nominatim_url: str
     nominatim_user_agent: str
     geocode_cache_days: int = DEFAULT_GEOCODE_CACHE_DAYS    # 0 = always ask Nominatim again (S002-5.2)
+    landmarks_geojson_path: Path | None = None               # None: next to geojson_path (S004-6.3)
+
+    @property
+    def landmarks_path(self) -> Path:
+        """The lines-and-areas layer: DT_LANDMARKS_GEOJSON_PATH, else next to the point layer (S004-6.3)."""
+        return self.landmarks_geojson_path or self.geojson_path.with_name(LANDMARKS_FILE)
 
     def require_api_key(self) -> str:
         """The API key, or a ConfigError that tells the user where to put it (S001-2.4)."""
@@ -85,4 +92,5 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
         nominatim_url=get("DT_NOMINATIM_URL") or DEFAULT_NOMINATIM_URL,
         nominatim_user_agent=get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT,
         geocode_cache_days=int(cache_days_text),
+        landmarks_geojson_path=Path(landmarks) if (landmarks := get("DT_LANDMARKS_GEOJSON_PATH")) else None,
     )

@@ -1,4 +1,5 @@
-"""Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache. Spec 003: checks, review).
+"""Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache. Spec 003: checks, review.
+Spec 004: admin_areas, codes, ranks and line geometry).
 
 articles 1─* reports *─1 events, and reports/events *─1 locations.
 A report is one event as one article describes it, so every number traces to one article.
@@ -19,6 +20,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -73,10 +75,14 @@ class Article(Base):
 
 
 class Location(Base):
-    """One OpenStreetMap object. Shared by every report that matched it (S001-4.4)."""
+    """One OpenStreetMap object, or one gazetteer area (spec 004). Shared by every report that matched it (S001-4.4)."""
 
     __tablename__ = "locations"
-    __table_args__ = (UniqueConstraint("geocoder", "osm_type", "osm_id", name="uq_locations_osm_object"),)
+    __table_args__ = (
+        UniqueConstraint("geocoder", "osm_type", "osm_id", name="uq_locations_osm_object"),
+        # A point placed from the gazetteer: one row per area (S004-5.3). NULL admin_code never collides.
+        Index("ix_locations_gazetteer_area", "geocoder", "admin_code", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     geocoder: Mapped[str] = mapped_column(String(20))
@@ -88,6 +94,19 @@ class Location(Base):
     feature_type: Mapped[str | None] = mapped_column(Text)         # Nominatim "type", e.g. administrative
     display_name: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Spec 004. NULL on rows saved before it, until `dtrack locate`.
+    place_rank: Mapped[int | None] = mapped_column()               # Nominatim place_rank (S004-4.4)
+    address_type: Mapped[str | None] = mapped_column(Text)         # Nominatim addresstype, e.g. state_district
+    admin_code: Mapped[str | None] = mapped_column(Text)           # gazetteer area code, for a gazetteer point
+    geometry: Mapped[bytes | None] = mapped_column(LargeBinary)    # WKB line or area of a landmark (S004-6.1)
+
+
+class AdminCodes:
+    """Where a point is, in the gazetteer's codes (S004-2.1). Text, not foreign keys (spec 004 D2)."""
+
+    admin_source: Mapped[str | None] = mapped_column(String(20))
+    admin1_code: Mapped[str | None] = mapped_column(Text)          # state
+    admin2_code: Mapped[str | None] = mapped_column(Text)          # district; NULL at region precision
 
 
 class PlaceAndFigures:
@@ -108,7 +127,7 @@ class PlaceAndFigures:
     summary: Mapped[str] = mapped_column(Text)
 
 
-class Event(PlaceAndFigures, Base):
+class Event(PlaceAndFigures, AdminCodes, Base):
     """The real-world disaster. One per report until spec 005 adds merging."""
 
     __tablename__ = "events"
@@ -126,7 +145,7 @@ class Event(PlaceAndFigures, Base):
     reports: Mapped[list[Report]] = relationship(back_populates="event", order_by="Report.id")
 
 
-class Report(PlaceAndFigures, Base):
+class Report(PlaceAndFigures, AdminCodes, Base):
     """One event as one article describes it, with its own numbers (S001-4.2)."""
 
     __tablename__ = "reports"
@@ -209,3 +228,34 @@ class GeocodeCacheEntry(Base):
     country_code: Mapped[str] = mapped_column(String(10))
     hits: Mapped[list] = mapped_column(JSON)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class AdminArea(Base):
+    """One administrative area of one boundary dataset: the gazetteer (spec 004, R1; design §3)."""
+
+    __tablename__ = "admin_areas"
+    __table_args__ = (
+        UniqueConstraint("source", "level", "code", name="uq_admin_areas_code"),
+        Index("ix_admin_areas_country_level", "country_code", "level"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(20))                # gadm / geoboundaries
+    level: Mapped[int] = mapped_column()                           # 1 state, 2 district
+    code: Mapped[str] = mapped_column(Text)                        # GID_2, shapeID, ...
+    name: Mapped[str] = mapped_column(Text)
+    variant_names: Mapped[list[str]] = mapped_column(JSON, default=list)
+    country_code: Mapped[str] = mapped_column(String(2))           # ISO alpha-2, lower case
+    parent_code: Mapped[str | None] = mapped_column(Text)
+    parent_name: Mapped[str | None] = mapped_column(Text)
+    alt_code: Mapped[str | None] = mapped_column(Text)        # GADM HASC_n, or geoBoundaries shapeISO (ISO 3166-2)
+    min_lon: Mapped[float]
+    min_lat: Mapped[float]
+    max_lon: Mapped[float]
+    max_lat: Mapped[float]
+    label_lon: Mapped[float]                                       # a point inside the area
+    label_lat: Mapped[float]
+    area_km2: Mapped[float]
+    geometry: Mapped[bytes] = mapped_column(LargeBinary)           # WKB, lon/lat (EPSG:4326)
+    source_file: Mapped[str] = mapped_column(Text)
+    loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

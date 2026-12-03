@@ -11,7 +11,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 001 | [Foundation & traceable data model](001-foundation/requirements.md) | Script becomes a tested package and CLI. Four tables (articles, reports, events, locations). Article text and URL kept. Duplicate articles skipped. GLIDE and EM-DAT hazard codes. Model pinned and recorded. | 1 (source text, fingerprint), 5 (tables, hazard codes), 6 (pin model) | — | **Done** |
 | 002 | [Reliable & cheap external calls](002-reliable-calls/requirements.md) | Retries with increasing delays for Gemini and Nominatim. Geocode cache table. Extraction cache by article + model + prompt version. Every LLM input and output logged. Batch processing. Re-try of failed geocodes. **Model-change warning:** tell the user when the model that answers differs from the configured one, or from the previous run (constitution rule 6). | 3 (cache lookups), 6 (retry, log, batch, pin model) | 001 | **Done** |
 | 003 | [Accuracy harness](003-accuracy-harness/requirements.md) | Hand-labelled gold set format and scorer (per-field accuracy). Sanity checks: number appears in text, date not in future, totals add up. Per-event confidence. Review queue for low-confidence or very large numbers. Baseline score recorded. Run-to-run consistency per model (same article, N runs), used to choose the model. Record each model's listed dated version (`models.get(name).version`, a free call) with every request: the reply names only the model, so a silent update behind the same name goes unseen (spec 002 design §11). Re-extract stored articles with a new model or prompt version, reusing the LLM log. **Known defect to fix and measure:** `gemini-3.1-flash-lite` gives deaths = 0 for "no deaths have been reported" (live test S001-8.3 fails on it until then). | 4 | 001, 002 | **Done** |
-| 004 | Location quality | Gazetteer of official boundaries (GADM, Census of India district codes). District matched by code, not spelling. Point-in-boundary check with flags. Roads and rivers stored as lines or areas. | 3 | 002 | Planned |
+| 004 | [Location quality](004-location-quality/requirements.md) | Gazetteer of official boundaries (GADM or geoBoundaries, loaded by the user). Every point gets its district and state codes. District names matched by spelling variants, not exact text. Point-outside-district and outside-state checks lower confidence. Precision from the matched OSM object. Districts Nominatim can't find placed from the gazetteer. Roads and rivers stored as lines (a second map layer). `dtrack locate` updates stored reports. | 3 | 002 | **Done** |
 | 005 | Merge duplicate reports into events | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. | 2 | 001, 004 | Planned |
 | 006 | Automatic ingestion | RSS, Google News, GDELT and ReliefWeb fetchers. Article text extraction. URL check before fetching. Language detection; local-language articles (Hindi, Bengali, Hebrew…) extracted directly. Runs on a schedule. | 1 | 002, 003, 005 | Planned |
 | 007 | PostgreSQL + PostGIS | Same data model on PostGIS, geometry columns, QGIS live connection (no more GeoJSON refresh), spatial queries ("events within 50 km of this river"), data migration from SQLite. | 5 | 001–005 | Planned |
@@ -37,19 +37,19 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 
 - Extend the LLM hazard list (cold wave for Delhi, glacial lake outburst flood, riverine vs
   coastal flood, mudslide, avalanche). Waits for spec 003 so the change can be measured.
-- *(from 002)* Retry `not_found` geocodes once spec 004's gazetteer can find what Nominatim
-  couldn't. `dtrack regeocode` only retries errors today.
-- *(from 001 verification → 004)* Set geocode precision from the **matched OSM object**, not the
-  query. "Dhemaji" matched the district boundary but was labelled `local`.
-- *(from 001 verification → 004)* Spelling differences between the news and OSM ("Morigaon" in
-  the news, "Marigaon" on OSM) are what official district codes are meant to fix.
+- *(from 004)* Census of India 2011 / LGD district codes. Neither GADM nor geoBoundaries carries
+  them (spec 004 design §2). Needs a crosswalk or a boundary file that has them.
+- *(from 004)* Clip a river's line to the event's district. A Brahmaputra relation is the whole
+  river; spec 004 keeps the point on the map and the whole line on the landmarks layer.
+- *(from 004)* A location gold score: the district each gold event is in, scored like the figures.
+  Spec 004's verification compared points with the gold districts by hand (tasks.md).
+- *(from 004)* Districts below level 2 (tehsils, blocks) for local events.
 
 - *(from 003)* A private gold set of real articles (`data/gold/`, same format) before any more
   prompt tuning. The 13 synthetic articles were enough to fix the false zeros, but the prompt
   drafts showed that small wording changes move other fields. Re-check the model choice on it.
 - *(from 003)* `gemini-3.1-flash-lite` takes the "ALSO READ: Earthquake … off Japan's coast"
   headline as a past event (not exported, its 0 flagged). Fix and measure with the real gold set.
-- *(from 003 → 004)* Add location checks to confidence (a point outside its district's boundary).
 
 ## Who it's for
 

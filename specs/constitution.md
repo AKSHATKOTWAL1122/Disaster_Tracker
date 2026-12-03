@@ -20,9 +20,10 @@ file, and the amendment must say why.
    to review. It is never silently deleted or "fixed".
 
 5. **Standards over home-made lists.** Hazard types map to GLIDE codes and EM-DAT
-   classification keys. Administrative areas map to official codes (GADM, Census of
-   India) as soon as spec 004 adds them. Our own labels may be finer, but they always
-   carry the standard code too.
+   classification keys. Administrative areas carry the code of the boundary dataset they
+   come from (a GADM `GID`, a geoBoundaries `shapeID`), with HASC or ISO 3166-2 where the
+   file has one (amendment C3). Our own labels may be finer, but they always carry the
+   standard code too.
 
 ## Engineering principles
 
@@ -68,6 +69,9 @@ file, and the amendment must say why.
 | Geocoding | OpenStreetMap Nominatim (free tier) |
 | Database | SQLite through SQLAlchemy 2 ORM; PostgreSQL + PostGIS in a later spec |
 | Schema changes | Alembic migrations, shipped inside the package; one per spec that changes a table (amendment C2) |
+| Geometry | Shapely 2 (GEOS, the library PostGIS uses); shapes stored as WKB until the PostGIS spec (amendment C3) |
+| Boundaries | GADM or geoBoundaries files the user downloads and loads; never committed or shipped (licences) |
+| Country codes | `pycountry` (ISO 3166) |
 | Map output | GeoJSON (EPSG:4326) for QGIS |
 | Tests | `pytest`; lint with `ruff` |
 | Secrets | `.env` in the project folder (git-ignored); `.env.example` is committed |
@@ -78,3 +82,4 @@ file, and the amendment must say why.
 |---|---|---|---|---|
 | C1 | 2026-12-03 | 6 | "The model is pinned in config" became "a model name is a request, not a guarantee": record the answering model, warn on change, choose by measurement | Google answers `gemini-2.5-flash` with `gemini-3.5-flash-lite` (from 2026-12-01), and `gemini-3.5-flash` with `gemini-3.6-flash`. Both ignore `temperature=0`. The same article gave Morigaon deaths `None` on one run and `0` on the next. Evidence: spec 001 design, amendment A1 |
 | C2 | 2026-12-03 | Tech baseline | Added Alembic for schema changes | Spec 002 adds a column to an existing table, and `create_all` can't do that. Batch processing (spec 002) is when users start keeping a database, so upgrades must keep the data. Evidence: spec 002 design §7 |
+| C3 | 2026-12-03 | 5, Tech baseline | Rule 5: areas carry their boundary dataset's own code, not "GADM, Census of India". Added Shapely, pycountry and user-loaded boundary files | No openly licensed boundary file with labelled Census 2011 or LGD district codes could be verified: GADM's `CC_2` is `NA` for Assam, geoBoundaries has only its `shapeID`. A crosswalk is parked. Point-in-polygon and distance need a geometry library; GADM forbids redistribution. Evidence: spec 004 design §2 |

@@ -170,7 +170,7 @@ can be re-extracted after a change. Every request records the dated model versio
 
 ### R6: Confidence and the review queue
 
-- **S003-6.1** WHEN a report is saved, THE SYSTEM SHALL give it a confidence: `low` with a
+- **S003-6.1** *(superseded by S004-3.4)* WHEN a report is saved, THE SYSTEM SHALL give it a confidence: `low` with a
   `not_in_text`, `future_date` or `bad_date` flag; otherwise `medium` with a `zero_figure` or
   `total_of_others` flag; otherwise `high`. Its event SHALL get the same confidence. Reports saved
   before this spec have no confidence ("not checked").

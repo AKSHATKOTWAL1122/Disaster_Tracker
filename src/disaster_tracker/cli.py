@@ -1,4 +1,4 @@
-"""`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7).
+"""`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7; spec 004, R1, R7).
 
     dtrack ingest [FILE|-] [--url URL] [--title T] [--outlet NAME] [--published YYYY-MM-DD]
     dtrack batch PATH [PATH ...] [--stop-after N]
@@ -7,6 +7,8 @@
     dtrack eval [--gold DIR] [--model NAME ...] [--runs N] [--out FILE] [--compare FILE]
     dtrack review [--accept ID ...] [--reject ID ...]
     dtrack reextract [--dry-run]
+    dtrack gazetteer [list | load FILE [--country CC] [--replace]]
+    dtrack locate
 
 Exit codes: 0 success (a duplicate counts as success), 1 the LLM or database failed (for a
 batch or reextract: any article not done), 2 bad input or configuration, 130 interrupted.
@@ -38,11 +40,20 @@ from disaster_tracker.evaluate import (
 )
 from disaster_tracker.export import export_geojson
 from disaster_tracker.extract import Extractor, GeminiExtractor
+from disaster_tracker.gazetteer import (
+    BoundaryFileError,
+    Gazetteer,
+    GazetteerConflict,
+    load,
+    loaded,
+    read_boundary_file,
+)
 from disaster_tracker.geocache import CachedSearch
-from disaster_tracker.geocode import NominatimClient, SearchFn
+from disaster_tracker.geocode import GeometryFn, NominatimClient, SearchFn
 from disaster_tracker.gold import DEFAULT_GOLD_DIR, GoldError, load_gold
 from disaster_tracker.hazards import hazard
 from disaster_tracker.llm_calls import LoggedExtractor
+from disaster_tracker.locate import Locator, locate_stored
 from disaster_tracker.pipeline import ArticleMeta, EmptyArticleError, IngestResult, ReportOutcome, ingest_article
 from disaster_tracker.reextract import Planned, Reextracted, outdated, reextract_article, run_reextract
 from disaster_tracker.regeocode import regeocode_failed
@@ -94,6 +105,21 @@ def _build_parser() -> argparse.ArgumentParser:
     reextract = commands.add_parser(
         "reextract", help="re-extract stored articles whose answer came from another model or prompt version")
     reextract.add_argument("--dry-run", action="store_true", help="list what would be re-extracted; change nothing")
+
+    gazetteer = commands.add_parser(
+        "gazetteer", help="official boundaries (GADM or geoBoundaries): list what is loaded, or load a file")
+    gazetteer_commands = gazetteer.add_subparsers(dest="gazetteer_command")
+    gazetteer_commands.add_parser("list", help="what is loaded (the default)")
+    load_file = gazetteer_commands.add_parser(
+        "load", help="load a GADM or geoBoundaries GeoJSON file (or a .zip holding one), level 1 or 2")
+    load_file.add_argument("file", type=Path, help="e.g. gadm41_IND_2.json.zip or geoBoundaries-IND-ADM2.geojson")
+    load_file.add_argument("--country", metavar="CC",
+                           help="two-letter ISO country for areas whose code isn't an ISO country (GADM's Z01...)")
+    load_file.add_argument("--replace", action="store_true",
+                           help="remove another source's areas in the same countries")
+
+    commands.add_parser(
+        "locate", help="geocode every stored report again (through the cache) and give it its area codes and checks")
     return parser
 
 
@@ -137,6 +163,8 @@ def _print_outcome(outcome: ReportOutcome) -> None:
     if geo.match:
         m = geo.match
         print(f"  coords: {m.lat}, {m.lon}  (matched: {m.geocoded_from}, precision: {m.precision})")
+        if outcome.admin:
+            print(f"  area: {outcome.admin.describe()}")
     elif geo.status == "error":
         print(f"  coords: GEOCODING ERROR, saved without a point ({geo.error})")
     else:
@@ -188,13 +216,26 @@ def _services(settings: Settings, sessions: sessionmaker[Session], extractor: Ex
     return logged, _cached_search(settings, sessions, search)
 
 
+def _locator(sessions: sessionmaker[Session], search: SearchFn, geometry: GeometryFn | None) -> Locator:
+    """Gazetteer lookups and landmark lines (spec 004). Lines come from Nominatim unless a test gives a fake."""
+    if geometry is None and isinstance(search, NominatimClient):
+        geometry = search.geometry
+    return Locator(Gazetteer(sessions), geometry, sessions)
+
+
+def _export(settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """Both map layers: points, and lines and areas (S004-6.3). Returns the number of points."""
+    return export_geojson(sessions, settings.geojson_path, settings.landmarks_path)
+
+
 def _cached_search(settings: Settings, sessions: sessionmaker[Session], search: SearchFn) -> CachedSearch:
     return CachedSearch(search, sessions, max_age=timedelta(days=settings.geocode_cache_days))
 
 
 def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
-         search: SearchFn | None = None, settings: Settings | None = None, sleep: Sleep | None = None) -> int:
-    """Entry point. `extractor`, `search`, `settings` and `sleep` let tests run it offline and without waiting."""
+         search: SearchFn | None = None, settings: Settings | None = None, sleep: Sleep | None = None,
+         geometry: GeometryFn | None = None) -> int:
+    """Entry point. `extractor`, `search`, `geometry`, `settings` and `sleep` let tests run it offline, not waiting."""
     args = _build_parser().parse_args(argv)
     try:
         settings = settings or load_settings()
@@ -206,24 +247,29 @@ def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
     sessions = session_factory(engine)
 
     if args.command == "export":
-        count = export_geojson(sessions, settings.geojson_path)
+        count = _export(settings, sessions)
         print(f"{count} current mapped event(s) written to {settings.geojson_path}")
         return EXIT_OK
     if args.command == "regeocode":
-        return _regeocode(settings, sessions, search, sleep)
+        return _regeocode(settings, sessions, search, sleep, geometry)
+    if args.command == "gazetteer":
+        return _gazetteer(args, sessions)
+    if args.command == "locate":
+        return _locate(settings, sessions, search, sleep, geometry)
     if args.command == "batch":
-        return _batch(args, settings, sessions, extractor, search, sleep)
+        return _batch(args, settings, sessions, extractor, search, sleep, geometry)
     if args.command == "eval":
         return _eval(args, settings, sessions, extractor, sleep)
     if args.command == "review":
         return _review(args, settings, sessions)
     if args.command == "reextract":
-        return _reextract(args, settings, sessions, extractor, search, sleep)
-    return _ingest(args, settings, sessions, extractor, search, sleep)
+        return _reextract(args, settings, sessions, extractor, search, sleep, geometry)
+    return _ingest(args, settings, sessions, extractor, search, sleep, geometry)
 
 
 def _ingest(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session],
-            extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None) -> int:
+            extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None,
+            geometry: GeometryFn | None) -> int:
     text = _read_article(args.file)
     if not text.strip():
         print("error: the article text is empty. Nothing was sent or saved.", file=sys.stderr)
@@ -236,8 +282,9 @@ def _ingest(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
         return EXIT_USAGE
 
     meta = ArticleMeta(url=args.url, title=args.title, outlet=args.outlet, published_on=args.published)
+    locator = _locator(sessions, cached_search.inner, geometry)
     try:
-        result = ingest_article(sessions, text, extractor=logged, search=cached_search, meta=meta)
+        result = ingest_article(sessions, text, extractor=logged, search=cached_search, meta=meta, locator=locator)
     except EmptyArticleError as err:
         print(f"error: {err}", file=sys.stderr)
         return EXIT_USAGE
@@ -249,7 +296,7 @@ def _ingest(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
     for warning in result.warnings:
         _warn(warning)
     _print_result(result)
-    count = export_geojson(sessions, settings.geojson_path)
+    count = _export(settings, sessions)
     if not result.duplicate:
         print(f"\nSaved to {settings.database_url}. {count} current mapped event(s) in {settings.geojson_path}")
         print("Always check the 'matched' line above: the map lookup can pick the wrong place with the same name.")
@@ -257,7 +304,8 @@ def _ingest(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
 
 
 def _batch(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session],
-           extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None) -> int:
+           extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None,
+           geometry: GeometryFn | None) -> int:
     paths = [Path(p) for p in args.paths]
     if missing := [str(p) for p in paths if not p.exists()]:
         print(f"error: no such file or folder: {', '.join(missing)}", file=sys.stderr)
@@ -275,11 +323,14 @@ def _batch(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[
         print(f"error: {err}", file=sys.stderr)
         return EXIT_USAGE
 
+    locator = _locator(sessions, cached_search.inner, geometry)
+
     def ingest(item: BatchItem) -> IngestResult:
-        return ingest_article(sessions, item.text or "", extractor=logged, search=cached_search, meta=item.meta)
+        return ingest_article(sessions, item.text or "", extractor=logged, search=cached_search, meta=item.meta,
+                              locator=locator)
 
     summary = run_batch(items, ingest, stop_after=args.stop_after, on_item=_print_item, on_warning=_warn)
-    count = export_geojson(sessions, settings.geojson_path)
+    count = _export(settings, sessions)
     _print_summary(summary, args.stop_after)
     print(f"{count} current mapped event(s) in {settings.geojson_path}")
     if summary.interrupted:
@@ -288,10 +339,11 @@ def _batch(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[
 
 
 def _regeocode(settings: Settings, sessions: sessionmaker[Session], search: SearchFn | None,
-               sleep: Sleep | None) -> int:
+               sleep: Sleep | None, geometry: GeometryFn | None) -> int:
     if search is None:
         search = NominatimClient(settings.nominatim_url, settings.nominatim_user_agent, sleep=sleep)
-    outcomes = regeocode_failed(sessions, _cached_search(settings, sessions, search))
+    outcomes = regeocode_failed(sessions, _cached_search(settings, sessions, search),
+                                _locator(sessions, search, geometry))
     for o in outcomes:
         if o.outcome.match:
             m = o.outcome.match
@@ -303,7 +355,7 @@ def _regeocode(settings: Settings, sessions: sessionmaker[Session], search: Sear
     fixed = sum(1 for o in outcomes if o.outcome.status == "matched")
     not_found = sum(1 for o in outcomes if o.outcome.status == "not_found")
     failing = len(outcomes) - fixed - not_found
-    count = export_geojson(sessions, settings.geojson_path)
+    count = _export(settings, sessions)
     print(f"\n{len(outcomes)} report(s) with a geocoding error: {fixed} fixed, {not_found} not found, "
           f"{failing} still failing. {count} current mapped event(s) in {settings.geojson_path}")
     return EXIT_OK if failing == 0 else EXIT_FAILED
@@ -365,7 +417,7 @@ def _review(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
         except UnknownReports as err:
             print(f"error: {err}", file=sys.stderr)
             return EXIT_USAGE
-        count = export_geojson(sessions, settings.geojson_path)
+        count = _export(settings, sessions)
         for ids, word in ((args.accept, "accepted"), (args.reject, "rejected (off the map, kept in the database)")):
             if ids:
                 print(f"Report(s) {', '.join(map(str, ids))} {word}.")
@@ -390,7 +442,8 @@ def _review(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
 
 
 def _reextract(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session],
-               extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None) -> int:
+               extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None,
+               geometry: GeometryFn | None) -> int:
     """S003-7.1–7.5: bring stored articles up to the configured model and prompt."""
     from disaster_tracker.extract import PROMPT_VERSION
 
@@ -411,8 +464,10 @@ def _reextract(args: argparse.Namespace, settings: Settings, sessions: sessionma
         print(f"error: {err}", file=sys.stderr)
         return EXIT_USAGE
 
+    locator = _locator(sessions, cached_search.inner, geometry)
+
     def one(article_id: int) -> Reextracted:
-        return reextract_article(sessions, article_id, extractor=logged, search=cached_search)
+        return reextract_article(sessions, article_id, extractor=logged, search=cached_search, locator=locator)
 
     def done(number: int, r: Reextracted) -> None:
         reused = " (stored answer, no request)" if r.cached else ""
@@ -424,7 +479,7 @@ def _reextract(args: argparse.Namespace, settings: Settings, sessions: sessionma
         print(f"[{number}/{len(planned)}] article #{p.article_id}: FAILED, left as it was: {error}")
 
     summary = run_reextract(planned, one, on_done=done, on_failed=failed, on_warning=_warn)
-    count = export_geojson(sessions, settings.geojson_path)
+    count = _export(settings, sessions)
     print(f"\n{summary.done} re-extracted with {target}, {up_to_date} already up to date, {summary.failed} failed, "
           f"{summary.not_attempted} not attempted. {count} current mapped event(s) in {settings.geojson_path}")
     if summary.stopped:
@@ -434,6 +489,65 @@ def _reextract(args: argparse.Namespace, settings: Settings, sessions: sessionma
         print("Interrupted. Finished articles are kept; run it again to do the rest.", file=sys.stderr)
         return EXIT_INTERRUPTED
     return EXIT_OK if summary.failed == 0 and summary.not_attempted == 0 else EXIT_FAILED
+
+
+# ------------------------------------------------------------------------ spec 004 ----
+
+LEVEL_NAMES = {1: "state", 2: "district"}
+
+
+def _gazetteer(args: argparse.Namespace, sessions: sessionmaker[Session]) -> int:
+    """S004-1.1–1.7: load a boundary file, or list what is loaded. No key, no network."""
+    if args.gazetteer_command == "load":
+        try:
+            result = load(sessions, read_boundary_file(args.file, country=args.country), replace=args.replace)
+        except (BoundaryFileError, GazetteerConflict) as err:
+            print(f"error: {err}", file=sys.stderr)
+            return EXIT_USAGE
+        kind = LEVEL_NAMES[result.level]
+        print(f"Loaded {result.count} {kind} area(s) (level {result.level}) for "
+              f"{', '.join(c.upper() for c in result.countries)} from {args.file.name} as source {result.source}.")
+        if result.repaired:
+            print(f"{result.repaired} invalid polygon(s) were repaired.")
+        if result.removed_other_sources:
+            print(f"{result.removed_other_sources} area(s) of another source were removed (--replace).")
+        if result.parents_filled:
+            print(f"{result.parents_filled} district(s) were given the state that contains them.")
+        print("Run `dtrack locate` to give stored reports their area codes and location checks.")
+        return EXIT_OK
+
+    rows = loaded(sessions)
+    for row in rows:
+        print(f"{row.source:14} {row.country_code.upper():3} level {row.level} ({LEVEL_NAMES[row.level]}): "
+              f"{row.count:5} area(s) from {row.source_file}, loaded {row.loaded_at:%Y-%m-%d %H:%M} UTC")
+    if not rows:
+        print("No boundaries loaded. Download GADM or geoBoundaries files and run "
+              "`dtrack gazetteer load FILE` (see the README).")
+    return EXIT_OK
+
+
+def _locate(settings: Settings, sessions: sessionmaker[Session], search: SearchFn | None, sleep: Sleep | None,
+            geometry: GeometryFn | None) -> int:
+    """S004-7.1–7.3: every stored report geocoded again through the cache, given codes and checks."""
+    if search is None:
+        search = NominatimClient(settings.nominatim_url, settings.nominatim_user_agent, sleep=sleep)
+    cached = _cached_search(settings, sessions, search)
+    results = locate_stored(sessions, cached, _locator(sessions, search, geometry))
+    for r in results:
+        if r.status == "changed":
+            print(f"report #{r.report_id} ({r.where}):")
+            for line in r.changes:
+                print(f"    {line}")
+        elif r.status == "failed":
+            print(f"report #{r.report_id} ({r.where}): geocoding failed, left as it was: {r.error}")
+    changed = sum(r.status == "changed" for r in results)
+    failed = sum(r.status == "failed" for r in results)
+    count = _export(settings, sessions)
+    unchanged = len(results) - changed - failed
+    print(f"\n{len(results)} report(s): {changed} changed, {unchanged} unchanged, {failed} failed "
+          f"({cached.misses} Nominatim request(s), {cached.hits} answered from the cache). "
+          f"{count} current mapped event(s) in {settings.geojson_path}")
+    return EXIT_OK if failed == 0 else EXIT_FAILED
 
 
 if __name__ == "__main__":

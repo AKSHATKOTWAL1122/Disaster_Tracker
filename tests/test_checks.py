@@ -103,7 +103,7 @@ def test_large_figures_are_flagged_for_review(field, value, flagged):
 
 
 def test_confidence_comes_from_the_most_serious_flag():
-    """S003-6.1: low beats medium beats high; a large figure alone keeps high confidence."""
+    """S004-3.4: low beats medium beats high; a large figure alone keeps high confidence."""
     text = "Six died; 1,20,000 moved."
     [high, large, medium, low] = check_events([
         make_event(deaths=6, displaced=None),
@@ -124,7 +124,7 @@ def test_review_is_needed_below_high_confidence_or_for_a_large_figure():
 
 
 def test_checks_are_stored_on_the_report_and_never_change_a_value(sessions):
-    """S003-5.6, S003-6.1, S003-6.2: flags, confidence and review status are saved; the figures stay as given."""
+    """S003-5.6, S004-3.4, S003-6.2: flags, confidence and review status are saved; the figures stay as given."""
     doubtful = ASSAM_EVENTS[1].model_copy(update={"deaths": 0, "displaced": 85000})
     ingest_article(sessions, ASSAM_TEXT, extractor=FakeExtractor([ASSAM_EVENTS[0], doubtful]),
                    search=FakeSearch(ASSAM_HITS), meta=ArticleMeta(published_on=date(2025, 7, 4)))

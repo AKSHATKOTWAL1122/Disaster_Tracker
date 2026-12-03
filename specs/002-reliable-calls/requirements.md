@@ -169,6 +169,6 @@ articles can be processed in one command, and a failure partway through costs no
   code defines, and the test suite SHALL fail if they differ.
 - **S002-8.3** WHEN the system opens a database file that doesn't exist yet, THE SYSTEM SHALL
   create it at the current schema version.
-- **S002-8.4** THE SYSTEM SHALL keep its data in four tables (`articles`, `reports`, `events`,
+- **S002-8.4** *(superseded by S004-9.2)* THE SYSTEM SHALL keep its data in four tables (`articles`, `reports`, `events`,
   `locations`) plus the `hazard_types` lookup table, as in spec 001. Next to them are only the
   `llm_calls` log, the `geocode_cache` and Alembic's `alembic_version`. *(Supersedes S001-4.1.)*
