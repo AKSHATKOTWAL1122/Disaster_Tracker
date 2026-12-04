@@ -1,0 +1,60 @@
+{
+  "source": "synthetic",
+  "note": "Assamese, read directly, with Assamese digits. 'তিনিজন' (three people) in words, '১২ হাজাৰ' with a multiplier. 'এতিয়ালৈকে কোনো লোকৰ মৃত্যুৰ খবৰ পোৱা যোৱা নাই' (no deaths reported so far) in Lakhimpur is null.",
+  "published": "2025-07-04",
+  "covers": [
+    "local-language",
+    "multi-event",
+    "null-not-zero",
+    "number-words"
+  ],
+  "events": [
+    {
+      "label": "Dhemaji",
+      "event_type": "flood",
+      "landmark": [
+        null,
+        "Jiadhal",
+        "Jiadhal River"
+      ],
+      "place": [
+        "Dhemaji",
+        null
+      ],
+      "district": "Dhemaji",
+      "state": "Assam",
+      "country_code": "in",
+      "date": [
+        "2025-07-04",
+        "2025-07"
+      ],
+      "deaths": 3,
+      "displaced": 12000,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Lakhimpur",
+      "event_type": "flood",
+      "place": [
+        "Lakhimpur",
+        "North Lakhimpur",
+        null
+      ],
+      "district": [
+        "Lakhimpur",
+        "North Lakhimpur"
+      ],
+      "state": "Assam",
+      "country_code": "in",
+      "date": [
+        "2025-07-04",
+        "2025-07"
+      ],
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": 500,
+      "is_current_event": true
+    }
+  ]
+}

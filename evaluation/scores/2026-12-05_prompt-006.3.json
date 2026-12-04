@@ -1,0 +1,4703 @@
+{
+ "format": 1,
+ "created_at": "2026-12-04T20:47:43+00:00",
+ "prompt_version": "006.3",
+ "prompt_fingerprint": "4ee952ead57231c8",
+ "gold": {
+  "path": "evaluation/gold",
+  "fingerprint": "0903921b8a7bb6a0",
+  "articles": 17,
+  "events": 29
+ },
+ "runs": 3,
+ "models": [
+  {
+   "requested_model": "gemini-3.1-flash-lite",
+   "served_models": {
+    "gemini-3.1-flash-lite": 51
+   },
+   "model_versions": {
+    "3.1-flash-lite-05-2026": 51
+   },
+   "requests": {
+    "made": 39,
+    "reused": 12,
+    "invalid_answers": 0,
+    "input_tokens": 21270,
+    "output_tokens": 16824
+   },
+   "accuracy": {
+    "field_accuracy": 1.0,
+    "event_recall": 1.0,
+    "event_precision": 0.9667,
+    "per_run": [
+     {
+      "field_accuracy": 1.0,
+      "event_recall": 1.0,
+      "event_precision": 0.9667
+     },
+     {
+      "field_accuracy": 1.0,
+      "event_recall": 1.0,
+      "event_precision": 0.9667
+     },
+     {
+      "field_accuracy": 1.0,
+      "event_recall": 1.0,
+      "event_precision": 0.9667
+     }
+    ]
+   },
+   "fields": {
+    "event_type": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "landmark": {
+     "correct": 36,
+     "scored": 36,
+     "accuracy": 1.0
+    },
+    "place": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "district": {
+     "correct": 66,
+     "scored": 66,
+     "accuracy": 1.0
+    },
+    "state": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "country_code": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "date": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "deaths": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "displaced": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "shelters_damaged": {
+     "correct": 87,
+     "scored": 87,
+     "accuracy": 1.0
+    },
+    "is_current_event": {
+     "correct": 84,
+     "scored": 84,
+     "accuracy": 1.0
+    }
+   },
+   "figures": {
+    "deaths": {
+     "correct": 87,
+     "wrong_number": 0,
+     "missed": 0,
+     "invented": 0,
+     "false_zero": 0
+    },
+    "displaced": {
+     "correct": 87,
+     "wrong_number": 0,
+     "missed": 0,
+     "invented": 0,
+     "false_zero": 0
+    },
+    "shelters_damaged": {
+     "correct": 87,
+     "wrong_number": 0,
+     "missed": 0,
+     "invented": 0,
+     "false_zero": 0
+    }
+   },
+   "consistency": {
+    "identical_articles": 17,
+    "articles": 17,
+    "identical_share": 1.0,
+    "cells_agreeing": 294,
+    "cells": 294,
+    "cell_agreement": 1.0,
+    "per_field": {
+     "event_type": 1.0,
+     "landmark": 1.0,
+     "place": 1.0,
+     "district": 1.0,
+     "state": 1.0,
+     "country_code": 1.0,
+     "date": 1.0,
+     "deaths": 1.0,
+     "displaced": 1.0,
+     "shelters_damaged": 1.0,
+     "is_current_event": 1.0
+    }
+   },
+   "checks": {
+    "wrong_figures": 0,
+    "wrong_figures_flagged": 0,
+    "right_figures": 261,
+    "right_figures_flagged": 6,
+    "by_confidence": {
+     "high": {
+      "figures": 243,
+      "correct": 243,
+      "accuracy": 1.0
+     },
+     "medium": {
+      "figures": 18,
+      "correct": 18,
+      "accuracy": 1.0
+     },
+     "low": {
+      "figures": 0,
+      "correct": 0,
+      "accuracy": null
+     }
+    }
+   },
+   "wrong": [],
+   "missed": [],
+   "extra": [
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Japan",
+     "runs": 3
+    }
+   ],
+   "cells": [
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "landmark",
+     "accepted": [
+      null,
+      "Jiadhal",
+      "Jiadhal River"
+     ],
+     "got": [
+      "Jiadhal River",
+      "Jiadhal River",
+      "Jiadhal River"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "place",
+     "accepted": [
+      "Dhemaji",
+      null
+     ],
+     "got": [
+      "Dhemaji",
+      "Dhemaji",
+      "Dhemaji"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "district",
+     "accepted": [
+      "Dhemaji"
+     ],
+     "got": [
+      "Dhemaji",
+      "Dhemaji",
+      "Dhemaji"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "date",
+     "accepted": [
+      "2025-07-04",
+      "2025-07"
+     ],
+     "got": [
+      "2025-07-04",
+      "2025-07-04",
+      "2025-07-04"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "deaths",
+     "accepted": [
+      3
+     ],
+     "got": [
+      3,
+      3,
+      3
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "displaced",
+     "accepted": [
+      12000
+     ],
+     "got": [
+      12000,
+      12000,
+      12000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Dhemaji",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "place",
+     "accepted": [
+      "Lakhimpur",
+      "North Lakhimpur",
+      null
+     ],
+     "got": [
+      "Lakhimpur",
+      "Lakhimpur",
+      "Lakhimpur"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "district",
+     "accepted": [
+      "Lakhimpur",
+      "North Lakhimpur"
+     ],
+     "got": [
+      "Lakhimpur",
+      "Lakhimpur",
+      "Lakhimpur"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "date",
+     "accepted": [
+      "2025-07-04",
+      "2025-07"
+     ],
+     "got": [
+      "2025-07-04",
+      "2025-07-04",
+      "2025-07-04"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "shelters_damaged",
+     "accepted": [
+      500
+     ],
+     "got": [
+      500,
+      500,
+      500
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "as-dhemaji-flood",
+     "event": "Lakhimpur",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "place",
+     "accepted": [
+      "Dhemaji",
+      null
+     ],
+     "got": [
+      "Dhemaji",
+      "Dhemaji",
+      "Dhemaji"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "district",
+     "accepted": [
+      "Dhemaji"
+     ],
+     "got": [
+      "Dhemaji",
+      "Dhemaji",
+      "Dhemaji"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "date",
+     "accepted": [
+      "2025-07-04",
+      "2025-07"
+     ],
+     "got": [
+      "2025-07-04",
+      "2025-07-04",
+      "2025-07-04"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "deaths",
+     "accepted": [
+      6
+     ],
+     "got": [
+      6,
+      6,
+      6
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "displaced",
+     "accepted": [
+      12000
+     ],
+     "got": [
+      12000,
+      12000,
+      12000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Dhemaji",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "landmark",
+     "accepted": [
+      null,
+      "Brahmaputra"
+     ],
+     "got": [
+      "Brahmaputra River",
+      "Brahmaputra River",
+      "Brahmaputra River"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "place",
+     "accepted": [
+      "Morigaon",
+      null
+     ],
+     "got": [
+      "Morigaon",
+      "Morigaon",
+      "Morigaon"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "district",
+     "accepted": [
+      "Morigaon"
+     ],
+     "got": [
+      "Morigaon",
+      "Morigaon",
+      "Morigaon"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "date",
+     "accepted": [
+      "2025-07-04",
+      "2025-07"
+     ],
+     "got": [
+      "2025-07-04",
+      "2025-07-04",
+      "2025-07-04"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "displaced",
+     "accepted": [
+      8500
+     ],
+     "got": [
+      8500,
+      8500,
+      8500
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Morigaon",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "event_type",
+     "accepted": [
+      "landslide"
+     ],
+     "got": [
+      "landslide",
+      "landslide",
+      "landslide"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "place",
+     "accepted": [
+      "Haflong"
+     ],
+     "got": [
+      "Haflong",
+      "Haflong",
+      "Haflong"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "district",
+     "accepted": [
+      "Dima Hasao"
+     ],
+     "got": [
+      "Dima Hasao",
+      "Dima Hasao",
+      "Dima Hasao"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "date",
+     "accepted": [
+      "2025-07-03"
+     ],
+     "got": [
+      "2025-07-03",
+      "2025-07-03",
+      "2025-07-03"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "deaths",
+     "accepted": [
+      3
+     ],
+     "got": [
+      3,
+      3,
+      3
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-floods",
+     "event": "Haflong",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "place",
+     "accepted": [
+      null,
+      "Lakhimpur"
+     ],
+     "got": [
+      "Lakhimpur",
+      "Lakhimpur",
+      "Lakhimpur"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "district",
+     "accepted": [
+      "Lakhimpur"
+     ],
+     "got": [
+      "Lakhimpur",
+      "Lakhimpur",
+      "Lakhimpur"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "date",
+     "accepted": [
+      "2026-06-18",
+      "2026-06",
+      null
+     ],
+     "got": [
+      "2026-06-18",
+      "2026-06-18",
+      "2026-06-18"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "deaths",
+     "accepted": [
+      6
+     ],
+     "got": [
+      6,
+      6,
+      6
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Lakhimpur",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "place",
+     "accepted": [
+      null,
+      "Dhemaji"
+     ],
+     "got": [
+      "Dhemaji",
+      "Dhemaji",
+      "Dhemaji"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "district",
+     "accepted": [
+      "Dhemaji"
+     ],
+     "got": [
+      "Dhemaji",
+      "Dhemaji",
+      "Dhemaji"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "date",
+     "accepted": [
+      "2026-06-18",
+      "2026-06",
+      null
+     ],
+     "got": [
+      "2026-06-18",
+      "2026-06-18",
+      "2026-06-18"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "deaths",
+     "accepted": [
+      3
+     ],
+     "got": [
+      3,
+      3,
+      3
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "assam-totals",
+     "event": "Dhemaji",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood"
+     ],
+     "got": [
+      "flash_flood",
+      "flash_flood",
+      "flash_flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "place",
+     "accepted": [
+      null,
+      "Barmer"
+     ],
+     "got": [
+      "Barmer",
+      "Barmer",
+      "Barmer"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "district",
+     "accepted": [
+      "Barmer"
+     ],
+     "got": [
+      "Barmer",
+      "Barmer",
+      "Barmer"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "state",
+     "accepted": [
+      "Rajasthan"
+     ],
+     "got": [
+      "Rajasthan",
+      "Rajasthan",
+      "Rajasthan"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "date",
+     "accepted": [
+      "2025-08-25",
+      "2025-08-24",
+      "2025-08"
+     ],
+     "got": [
+      "2025-08-25",
+      "2025-08-25",
+      "2025-08-25"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "deaths",
+     "accepted": [
+      2
+     ],
+     "got": [
+      2,
+      2,
+      2
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "shelters_damaged",
+     "accepted": [
+      2300
+     ],
+     "got": [
+      2300,
+      2300,
+      2300
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "barmer-shelters",
+     "event": "Barmer",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "landmark",
+     "accepted": [
+      null,
+      "Kosi"
+     ],
+     "got": [
+      "Kosi River",
+      "Kosi River",
+      "Kosi River"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "place",
+     "accepted": [
+      null,
+      "Supaul"
+     ],
+     "got": [
+      "Supaul",
+      "Supaul",
+      "Supaul"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "district",
+     "accepted": [
+      "Supaul"
+     ],
+     "got": [
+      "Supaul",
+      "Supaul",
+      "Supaul"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "state",
+     "accepted": [
+      "Bihar"
+     ],
+     "got": [
+      "Bihar",
+      "Bihar",
+      "Bihar"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "date",
+     "accepted": [
+      "2025-09-03",
+      "2025-09"
+     ],
+     "got": [
+      "2025-09-03",
+      "2025-09-03",
+      "2025-09-03"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "displaced",
+     "accepted": [
+      120000
+     ],
+     "got": [
+      120000,
+      120000,
+      120000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Supaul",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "place",
+     "accepted": [
+      null,
+      "Saharsa"
+     ],
+     "got": [
+      "Saharsa",
+      "Saharsa",
+      "Saharsa"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "district",
+     "accepted": [
+      "Saharsa"
+     ],
+     "got": [
+      "Saharsa",
+      "Saharsa",
+      "Saharsa"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "state",
+     "accepted": [
+      "Bihar"
+     ],
+     "got": [
+      "Bihar",
+      "Bihar",
+      "Bihar"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "date",
+     "accepted": [
+      "2025-09-03",
+      "2025-09",
+      "2025-08-31",
+      "2025-08"
+     ],
+     "got": [
+      "2025-09-03",
+      "2025-09-03",
+      "2025-09-03"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "deaths",
+     "accepted": [
+      11
+     ],
+     "got": [
+      11,
+      11,
+      11
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "shelters_damaged",
+     "accepted": [
+      3500
+     ],
+     "got": [
+      3500,
+      3500,
+      3500
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bihar-lakh",
+     "event": "Saharsa",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "event_type",
+     "accepted": [
+      "cyclone",
+      "storm"
+     ],
+     "got": [
+      "cyclone",
+      "cyclone",
+      "cyclone"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "place",
+     "accepted": [
+      "Sagar Island",
+      "Sagar",
+      "Sagardwip",
+      "Sagar Dwip"
+     ],
+     "got": [
+      "Sagardwip",
+      "Sagardwip",
+      "Sagardwip"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "district",
+     "accepted": [
+      "South 24 Parganas",
+      "South Twenty Four Parganas",
+      "Dakshin 24 Parganas"
+     ],
+     "got": [
+      "South 24 Parganas",
+      "South 24 Parganas",
+      "South 24 Parganas"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "state",
+     "accepted": [
+      "West Bengal"
+     ],
+     "got": [
+      "West Bengal",
+      "West Bengal",
+      "West Bengal"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "date",
+     "accepted": [
+      "2025-05-26",
+      "2025-05"
+     ],
+     "got": [
+      "2025-05-26",
+      "2025-05-26",
+      "2025-05-26"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "deaths",
+     "accepted": [
+      2
+     ],
+     "got": [
+      2,
+      2,
+      2
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "displaced",
+     "accepted": [
+      40000
+     ],
+     "got": [
+      40000,
+      40000,
+      40000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "shelters_damaged",
+     "accepted": [
+      1200
+     ],
+     "got": [
+      1200,
+      1200,
+      1200
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Sagar Island",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "event_type",
+     "accepted": [
+      "cyclone",
+      "storm",
+      "flood"
+     ],
+     "got": [
+      "cyclone",
+      "cyclone",
+      "cyclone"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "place",
+     "accepted": [
+      "Digha"
+     ],
+     "got": [
+      "Digha",
+      "Digha",
+      "Digha"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "district",
+     "accepted": [
+      "Purba Medinipur",
+      "Purba Midnapore",
+      "East Medinipur",
+      "East Midnapore"
+     ],
+     "got": [
+      "Purba Medinipur",
+      "Purba Medinipur",
+      "Purba Medinipur"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "state",
+     "accepted": [
+      "West Bengal"
+     ],
+     "got": [
+      "West Bengal",
+      "West Bengal",
+      "West Bengal"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "date",
+     "accepted": [
+      "2025-05-26",
+      "2025-05"
+     ],
+     "got": [
+      "2025-05-26",
+      "2025-05-26",
+      "2025-05-26"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "displaced",
+     "accepted": [
+      8000
+     ],
+     "got": [
+      8000,
+      8000,
+      8000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "bn-cyclone",
+     "event": "Digha",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "event_type",
+     "accepted": [
+      "industrial_accident"
+     ],
+     "got": [
+      "industrial_accident",
+      "industrial_accident",
+      "industrial_accident"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "place",
+     "accepted": [
+      "Dahej"
+     ],
+     "got": [
+      "Dahej",
+      "Dahej",
+      "Dahej"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "district",
+     "accepted": [
+      "Bharuch"
+     ],
+     "got": [
+      "Bharuch",
+      "Bharuch",
+      "Bharuch"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "state",
+     "accepted": [
+      "Gujarat"
+     ],
+     "got": [
+      "Gujarat",
+      "Gujarat",
+      "Gujarat"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "date",
+     "accepted": [
+      "2026-02-10"
+     ],
+     "got": [
+      "2026-02-10",
+      "2026-02-10",
+      "2026-02-10"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "deaths",
+     "accepted": [
+      2
+     ],
+     "got": [
+      2,
+      2,
+      2
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "displaced",
+     "accepted": [
+      0,
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "dahej-industrial",
+     "event": "Dahej",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "event_type",
+     "accepted": [
+      "heatwave"
+     ],
+     "got": [
+      "heatwave",
+      "heatwave",
+      "heatwave"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "place",
+     "accepted": [
+      "Delhi",
+      null
+     ],
+     "got": [
+      "Delhi",
+      "Delhi",
+      "Delhi"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "state",
+     "accepted": [
+      "Delhi",
+      null
+     ],
+     "got": [
+      "Delhi",
+      "Delhi",
+      "Delhi"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "date",
+     "accepted": [
+      "2026-05-20",
+      "2026-05"
+     ],
+     "got": [
+      "2026-05-20",
+      "2026-05-20",
+      "2026-05-20"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "deaths",
+     "accepted": [
+      2
+     ],
+     "got": [
+      2,
+      2,
+      2
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "delhi-heatwave-unrelated",
+     "event": "Delhi",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood",
+      "flood"
+     ],
+     "got": [
+      "flash_flood",
+      "flash_flood",
+      "flash_flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "landmark",
+     "accepted": [
+      "Nahal Zin",
+      "Nahal Tzin",
+      "Zin",
+      "Tzin",
+      "Wadi Zin",
+      null
+     ],
+     "got": [
+      "Nahal Zin",
+      "Nahal Zin",
+      "Nahal Zin"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "place",
+     "accepted": [
+      "Sde Boker",
+      "Sde Boqer"
+     ],
+     "got": [
+      "Sde Boker",
+      "Sde Boker",
+      "Sde Boker"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "state",
+     "accepted": [
+      "Negev",
+      "Southern District",
+      null
+     ],
+     "got": [
+      "Negev",
+      "Negev",
+      "Negev"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "country_code",
+     "accepted": [
+      "il"
+     ],
+     "got": [
+      "il",
+      "il",
+      "il"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "date",
+     "accepted": [
+      "2025-01-03",
+      "2025-01"
+     ],
+     "got": [
+      "2025-01-03",
+      "2025-01-03",
+      "2025-01-03"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "deaths",
+     "accepted": [
+      2
+     ],
+     "got": [
+      2,
+      2,
+      2
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Nahal Zin",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood",
+      "flood",
+      "storm"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "landmark",
+     "accepted": [
+      "Route 40"
+     ],
+     "got": [
+      "Route 40",
+      "Route 40",
+      "Route 40"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "place",
+     "accepted": [
+      "Mitzpe Ramon"
+     ],
+     "got": [
+      "Mitzpe Ramon",
+      "Mitzpe Ramon",
+      "Mitzpe Ramon"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "state",
+     "accepted": [
+      "Negev",
+      "Southern District",
+      null
+     ],
+     "got": [
+      "Negev",
+      "Negev",
+      "Negev"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "country_code",
+     "accepted": [
+      "il"
+     ],
+     "got": [
+      "il",
+      "il",
+      "il"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "date",
+     "accepted": [
+      "2025-01-03",
+      "2025-01"
+     ],
+     "got": [
+      "2025-01-03",
+      "2025-01-03",
+      "2025-01-03"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Route 40",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood",
+      "flood",
+      "storm"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "place",
+     "accepted": [
+      "Wadi al-Na'am",
+      "Wadi an-Na'am",
+      "Wadi el-Na'am",
+      "Wadi al Naam",
+      "Wadi Naam"
+     ],
+     "got": [
+      "Wadi al-Na'am",
+      "Wadi al-Na'am",
+      "Wadi al-Na'am"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "state",
+     "accepted": [
+      "Negev",
+      "Southern District",
+      null
+     ],
+     "got": [
+      "Negev",
+      "Negev",
+      "Negev"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "country_code",
+     "accepted": [
+      "il"
+     ],
+     "got": [
+      "il",
+      "il",
+      "il"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "date",
+     "accepted": [
+      "2025-01-03",
+      "2025-01"
+     ],
+     "got": [
+      "2025-01-03",
+      "2025-01-03",
+      "2025-01-03"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "shelters_damaged",
+     "accepted": [
+      40
+     ],
+     "got": [
+      40,
+      40,
+      40
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "he-negev-flash-flood",
+     "event": "Wadi al-Na'am",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "landmark",
+     "accepted": [
+      null,
+      "Bagmati River",
+      "Bagmati"
+     ],
+     "got": [
+      "Bagmati River",
+      "Bagmati River",
+      "Bagmati River"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "place",
+     "accepted": [
+      "Kusheshwar Asthan",
+      "Kusheshwarasthan",
+      "Kusheshwar Sthan"
+     ],
+     "got": [
+      "Kusheshwar Asthan",
+      "Kusheshwar Asthan",
+      "Kusheshwar Asthan"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "district",
+     "accepted": [
+      "Darbhanga"
+     ],
+     "got": [
+      "Darbhanga",
+      "Darbhanga",
+      "Darbhanga"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "state",
+     "accepted": [
+      "Bihar"
+     ],
+     "got": [
+      "Bihar",
+      "Bihar",
+      "Bihar"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "date",
+     "accepted": [
+      "2025-08-12",
+      "2025-08"
+     ],
+     "got": [
+      "2025-08-12",
+      "2025-08-12",
+      "2025-08-12"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "deaths",
+     "accepted": [
+      4
+     ],
+     "got": [
+      4,
+      4,
+      4
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "displaced",
+     "accepted": [
+      150000
+     ],
+     "got": [
+      150000,
+      150000,
+      150000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Kusheshwar Asthan",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "place",
+     "accepted": [
+      "Sitamarhi",
+      null
+     ],
+     "got": [
+      "Sitamarhi",
+      "Sitamarhi",
+      "Sitamarhi"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "district",
+     "accepted": [
+      "Sitamarhi"
+     ],
+     "got": [
+      "Sitamarhi",
+      "Sitamarhi",
+      "Sitamarhi"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "state",
+     "accepted": [
+      "Bihar"
+     ],
+     "got": [
+      "Bihar",
+      "Bihar",
+      "Bihar"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "date",
+     "accepted": [
+      "2025-08-12",
+      "2025-08"
+     ],
+     "got": [
+      "2025-08-12",
+      "2025-08-12",
+      "2025-08-12"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "displaced",
+     "accepted": [
+      12000
+     ],
+     "got": [
+      12000,
+      12000,
+      12000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "shelters_damaged",
+     "accepted": [
+      300
+     ],
+     "got": [
+      300,
+      300,
+      300
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "hi-bihar-flood",
+     "event": "Sitamarhi",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "event_type",
+     "accepted": [
+      "landslide"
+     ],
+     "got": [
+      "landslide",
+      "landslide",
+      "landslide"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "landmark",
+     "accepted": [
+      "NH 85",
+      "NH85",
+      "Kochi–Dhanushkodi National Highway",
+      "National Highway 85"
+     ],
+     "got": [
+      "NH 85",
+      "NH 85",
+      "NH 85"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "place",
+     "accepted": [
+      "Adimali"
+     ],
+     "got": [
+      "Adimali",
+      "Adimali",
+      "Adimali"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "district",
+     "accepted": [
+      "Idukki"
+     ],
+     "got": [
+      "Idukki",
+      "Idukki",
+      "Idukki"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "state",
+     "accepted": [
+      "Kerala"
+     ],
+     "got": [
+      "Kerala",
+      "Kerala",
+      "Kerala"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "date",
+     "accepted": [
+      "2025-08-12"
+     ],
+     "got": [
+      "2025-08-12",
+      "2025-08-12",
+      "2025-08-12"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "deaths",
+     "accepted": [
+      0
+     ],
+     "got": [
+      0,
+      0,
+      0
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "shelters_damaged",
+     "accepted": [
+      11
+     ],
+     "got": [
+      11,
+      11,
+      11
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "idukki-road-landslide",
+     "event": "Adimali",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "event_type",
+     "accepted": [
+      "cloudburst"
+     ],
+     "got": [
+      "cloudburst",
+      "cloudburst",
+      "cloudburst"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "place",
+     "accepted": [
+      "Sainj"
+     ],
+     "got": [
+      "Sainj",
+      "Sainj",
+      "Sainj"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "district",
+     "accepted": [
+      "Kullu"
+     ],
+     "got": [
+      "Kullu",
+      "Kullu",
+      "Kullu"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "state",
+     "accepted": [
+      "Himachal Pradesh"
+     ],
+     "got": [
+      "Himachal Pradesh",
+      "Himachal Pradesh",
+      "Himachal Pradesh"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "date",
+     "accepted": [
+      "2025-07",
+      "2025-07-09",
+      null
+     ],
+     "got": [
+      "2025-07-09",
+      "2025-07-09",
+      "2025-07-09"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "deaths",
+     "accepted": [
+      4
+     ],
+     "got": [
+      4,
+      4,
+      4
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Sainj",
+     "field": "is_current_event",
+     "accepted": [
+      false
+     ],
+     "got": [
+      false,
+      false,
+      false
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood"
+     ],
+     "got": [
+      "flash_flood",
+      "flash_flood",
+      "flash_flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "landmark",
+     "accepted": [
+      null,
+      "Tirthan"
+     ],
+     "got": [
+      "Tirthan river",
+      "Tirthan river",
+      "Tirthan river"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "place",
+     "accepted": [
+      "Banjar"
+     ],
+     "got": [
+      "Banjar",
+      "Banjar",
+      "Banjar"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "district",
+     "accepted": [
+      "Kullu"
+     ],
+     "got": [
+      "Kullu",
+      "Kullu",
+      "Kullu"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "state",
+     "accepted": [
+      "Himachal Pradesh"
+     ],
+     "got": [
+      "Himachal Pradesh",
+      "Himachal Pradesh",
+      "Himachal Pradesh"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "date",
+     "accepted": [
+      "2026-07-07"
+     ],
+     "got": [
+      "2026-07-07",
+      "2026-07-07",
+      "2026-07-07"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "kullu-anniversary",
+     "event": "Banjar",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "event_type",
+     "accepted": [
+      "flood"
+     ],
+     "got": [
+      "flood",
+      "flood",
+      "flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "landmark",
+     "accepted": [
+      null,
+      "Brahmaputra"
+     ],
+     "got": [
+      "Brahmaputra River",
+      "Brahmaputra River",
+      "Brahmaputra River"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "place",
+     "accepted": [
+      null,
+      "Majuli"
+     ],
+     "got": [
+      "Majuli",
+      "Majuli",
+      "Majuli"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "district",
+     "accepted": [
+      "Majuli"
+     ],
+     "got": [
+      "Majuli",
+      "Majuli",
+      "Majuli"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "state",
+     "accepted": [
+      "Assam"
+     ],
+     "got": [
+      "Assam",
+      "Assam",
+      "Assam"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "date",
+     "accepted": [
+      "2026-06-02"
+     ],
+     "got": [
+      "2026-06-02",
+      "2026-06-02",
+      "2026-06-02"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "majuli-no-loss-of-life",
+     "event": "Majuli",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood"
+     ],
+     "got": [
+      "flash_flood",
+      "flash_flood",
+      "flash_flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "landmark",
+     "accepted": [
+      "Route 90"
+     ],
+     "got": [
+      "Route 90",
+      "Route 90",
+      "Route 90"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "place",
+     "accepted": [
+      "Ashosh",
+      null
+     ],
+     "got": [
+      "Nahal Ashosh",
+      "Nahal Ashosh",
+      "Nahal Ashosh"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "state",
+     "accepted": [
+      "Negev",
+      "Southern District",
+      null
+     ],
+     "got": [
+      "Negev",
+      "Negev",
+      "Negev"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "country_code",
+     "accepted": [
+      "il"
+     ],
+     "got": [
+      "il",
+      "il",
+      "il"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "date",
+     "accepted": [
+      "2026-01-14"
+     ],
+     "got": [
+      "2026-01-14",
+      "2026-01-14",
+      "2026-01-14"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 90",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood"
+     ],
+     "got": [
+      "flash_flood",
+      "flash_flood",
+      "flash_flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "landmark",
+     "accepted": [
+      "Route 40"
+     ],
+     "got": [
+      "Route 40",
+      "Route 40",
+      "Route 40"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "place",
+     "accepted": [
+      "Ein Avdat",
+      null
+     ],
+     "got": [
+      "Ein Avdat",
+      "Ein Avdat",
+      "Ein Avdat"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "state",
+     "accepted": [
+      "Negev",
+      "Southern District",
+      null
+     ],
+     "got": [
+      "Negev",
+      "Negev",
+      "Negev"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "country_code",
+     "accepted": [
+      "il"
+     ],
+     "got": [
+      "il",
+      "il",
+      "il"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "date",
+     "accepted": [
+      "2026-01-14"
+     ],
+     "got": [
+      "2026-01-14",
+      "2026-01-14",
+      "2026-01-14"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Route 40",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "event_type",
+     "accepted": [
+      "flash_flood"
+     ],
+     "got": [
+      "flash_flood",
+      "flash_flood",
+      "flash_flood"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "place",
+     "accepted": [
+      "Ze'elim",
+      "Tze'elim"
+     ],
+     "got": [
+      "Kibbutz Ze'elim",
+      "Kibbutz Ze'elim",
+      "Kibbutz Ze'elim"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "state",
+     "accepted": [
+      "Negev",
+      "Southern District",
+      null
+     ],
+     "got": [
+      "Negev",
+      "Negev",
+      "Negev"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "country_code",
+     "accepted": [
+      "il"
+     ],
+     "got": [
+      "il",
+      "il",
+      "il"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "date",
+     "accepted": [
+      "2026-01-14"
+     ],
+     "got": [
+      "2026-01-14",
+      "2026-01-14",
+      "2026-01-14"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "deaths",
+     "accepted": [
+      0,
+      null
+     ],
+     "got": [
+      0,
+      0,
+      0
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "negev-roads",
+     "event": "Ze'elim",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "event_type",
+     "accepted": [
+      "cyclone"
+     ],
+     "got": [
+      "cyclone",
+      "cyclone",
+      "cyclone"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "place",
+     "accepted": [
+      "Paradip",
+      "Paradeep",
+      null
+     ],
+     "got": [
+      "Paradip",
+      "Paradip",
+      "Paradip"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "district",
+     "accepted": [
+      "Jagatsinghpur"
+     ],
+     "got": [
+      "Jagatsinghpur",
+      "Jagatsinghpur",
+      "Jagatsinghpur"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "state",
+     "accepted": [
+      "Odisha"
+     ],
+     "got": [
+      "Odisha",
+      "Odisha",
+      "Odisha"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "date",
+     "accepted": [
+      "2025-10-23"
+     ],
+     "got": [
+      "2025-10-23",
+      "2025-10-23",
+      "2025-10-23"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "displaced",
+     "accepted": [
+      200000
+     ],
+     "got": [
+      200000,
+      200000,
+      200000
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Jagatsinghpur",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "event_type",
+     "accepted": [
+      "cyclone"
+     ],
+     "got": [
+      "cyclone",
+      "cyclone",
+      "cyclone"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "place",
+     "accepted": [
+      null,
+      "Kendrapara"
+     ],
+     "got": [
+      "Kendrapara",
+      "Kendrapara",
+      "Kendrapara"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "district",
+     "accepted": [
+      "Kendrapara"
+     ],
+     "got": [
+      "Kendrapara",
+      "Kendrapara",
+      "Kendrapara"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "state",
+     "accepted": [
+      "Odisha"
+     ],
+     "got": [
+      "Odisha",
+      "Odisha",
+      "Odisha"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "date",
+     "accepted": [
+      "2025-10-23",
+      "2025-10-24",
+      "2025-10"
+     ],
+     "got": [
+      "2025-10-23",
+      "2025-10-23",
+      "2025-10-23"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "deaths",
+     "accepted": [
+      3
+     ],
+     "got": [
+      3,
+      3,
+      3
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "shelters_damaged",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "odisha-cyclone",
+     "event": "Kendrapara",
+     "field": "is_current_event",
+     "accepted": [
+      true
+     ],
+     "got": [
+      true,
+      true,
+      true
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "event_type",
+     "accepted": [
+      "landslide"
+     ],
+     "got": [
+      "landslide",
+      "landslide",
+      "landslide"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "landmark",
+     "accepted": [
+      "Badrinath",
+      "NH 7",
+      "NH7",
+      "National Highway 7"
+     ],
+     "got": [
+      "Badrinath highway",
+      "Badrinath highway",
+      "Badrinath highway"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "place",
+     "accepted": [
+      "Joshimath",
+      "Jyotirmath"
+     ],
+     "got": [
+      "Joshimath",
+      "Joshimath",
+      "Joshimath"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "district",
+     "accepted": [
+      "Chamoli"
+     ],
+     "got": [
+      "Chamoli",
+      "Chamoli",
+      "Chamoli"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "state",
+     "accepted": [
+      "Uttarakhand"
+     ],
+     "got": [
+      "Uttarakhand",
+      "Uttarakhand",
+      "Uttarakhand"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "country_code",
+     "accepted": [
+      "in"
+     ],
+     "got": [
+      "in",
+      "in",
+      "in"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "date",
+     "accepted": [
+      "2025-08"
+     ],
+     "got": [
+      "2025-08",
+      "2025-08",
+      "2025-08"
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "deaths",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "displaced",
+     "accepted": [
+      null
+     ],
+     "got": [
+      null,
+      null,
+      null
+     ],
+     "correct": 3,
+     "runs": 3
+    },
+    {
+     "article": "uttarakhand-month",
+     "event": "Joshimath",
+     "field": "shelters_damaged",
+     "accepted": [
+      45
+     ],
+     "got": [
+      45,
+      45,
+      45
+     ],
+     "correct": 3,
+     "runs": 3
+    }
+   ],
+   "warnings": []
+  }
+ ]
+}

@@ -16,8 +16,8 @@ from disaster_tracker.schema import DisasterEvent, EventList
 
 # Bump PROMPT_VERSION whenever SYSTEM_PROMPT or schema.py changes, then update
 # PROMPT_FINGERPRINT. tests/test_extract.py fails until both are done (S001-2.5).
-PROMPT_VERSION = "003.1"
-PROMPT_FINGERPRINT = "36bb2f0cc5e32e32"
+PROMPT_VERSION = "006.3"
+PROMPT_FINGERPRINT = "4ee952ead57231c8"
 
 # System message -> rules that apply to the whole article, not to one field.
 # Copied unchanged from the legacy script (decision D4).
@@ -31,7 +31,8 @@ Rules:
 - Ignore unrelated news items that appear in the text (other headlines, links, ads).
 - A number the article does not give is null, never 0. "No deaths have been reported", "no loss of life so far" and "no damage to homes was reported" all mean null. Use 0 only when the article plainly says none happened, e.g. "no one was killed".
 - displaced counts people who left their homes. People who are only "affected" are not displaced.
-- If the article itself recalls an earlier disaster at a place it reports on (e.g. an anniversary), extract that too, with is_current_event false. Headlines of other stories ("Also read: ...") are not part of the article."""
+- If the article itself recalls an earlier disaster at a place it reports on (e.g. an anniversary), extract that too, with is_current_event false. Headlines of other stories ("Also read: ...") are not part of the article.
+- Whatever the language of the article, write every name (landmark, place, district, state, country) in Latin script, spelled as on OpenStreetMap or in English, and the summary in English."""
 
 
 def prompt_fingerprint() -> str:

@@ -1,0 +1,57 @@
+{
+  "source": "synthetic",
+  "note": "Hindi, read directly. Two districts. 'चार' (four) in words, '1.5 लाख' and '12 हजार' with Indian multipliers. 'अब तक किसी के हताहत होने की खबर नहीं है' (no casualties reported so far) in Sitamarhi is null, not 0: prompt 003.1 gave 0 (spec 006 design §9).",
+  "published": "2025-08-12",
+  "covers": [
+    "local-language",
+    "multi-event",
+    "null-not-zero",
+    "number-words"
+  ],
+  "events": [
+    {
+      "label": "Kusheshwar Asthan",
+      "event_type": "flood",
+      "landmark": [
+        null,
+        "Bagmati River",
+        "Bagmati"
+      ],
+      "place": [
+        "Kusheshwar Asthan",
+        "Kusheshwarasthan",
+        "Kusheshwar Sthan"
+      ],
+      "district": "Darbhanga",
+      "state": "Bihar",
+      "country_code": "in",
+      "date": [
+        "2025-08-12",
+        "2025-08"
+      ],
+      "deaths": 4,
+      "displaced": 150000,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Sitamarhi",
+      "event_type": "flood",
+      "place": [
+        "Sitamarhi",
+        null
+      ],
+      "district": "Sitamarhi",
+      "state": "Bihar",
+      "country_code": "in",
+      "date": [
+        "2025-08-12",
+        "2025-08"
+      ],
+      "deaths": null,
+      "displaced": 12000,
+      "shelters_damaged": 300,
+      "is_current_event": true
+    }
+  ]
+}

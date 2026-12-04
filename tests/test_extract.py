@@ -122,19 +122,27 @@ SPEC_003_RULES = [
     'that too, with is_current_event false. Headlines of other stories ("Also read: ...") are not part of the '
     "article.",
 ]
+SPEC_006_RULES = [
+    "- Whatever the language of the article, write every name (landmark, place, district, state, country) in Latin "
+    "script, spelled as on OpenStreetMap or in English, and the summary in English.",
+]
 SPEC_003_DESCRIPTIONS = {
+    # Spec 006 §9: the deaths rule holds in every language (the Hindi and Hebrew false zeros).
     "deaths": "Number of PEOPLE killed. None if not reported. 'No deaths have been reported' or 'no deaths were "
-              "reported' is not a number: None. 0 only if the article says as a fact that nobody died",
+              "reported' is not a number: None. This holds in every language: wherever the article says that no "
+              "deaths or casualties have been reported or are known so far, the value is None. 0 only if the "
+              "article says as a fact that nobody died",
     "shelters_damaged": "Number of houses, tents, shelters or buildings damaged or destroyed. None if not reported, "
                         "including 'no damage was reported'. 0 only if the article says as a fact that nothing was "
                         "damaged",
 }
 
 
-def test_the_prompt_is_the_legacy_prompt_plus_the_measured_spec_003_changes():
-    """Design D4 (spec 001), revisited in spec 003 §12: the legacy prompt plus exactly the measured changes."""
+def test_the_prompt_is_the_legacy_prompt_plus_the_measured_spec_003_and_006_changes():
+    """Design D4 (spec 001), revisited in spec 003 §12 and spec 006 §9: the legacy prompt plus exactly the measured
+    changes. S006-6.2: names in Latin script and the summary in English, whatever the article's language."""
     legacy = _legacy_namespace()
-    assert "\n".join([legacy["SYSTEM_PROMPT"], *SPEC_003_RULES]) == SYSTEM_PROMPT
+    assert "\n".join([legacy["SYSTEM_PROMPT"], *SPEC_003_RULES, *SPEC_006_RULES]) == SYSTEM_PROMPT
 
     schema = EventList.model_json_schema()
     expected = legacy["EventList"].model_json_schema()

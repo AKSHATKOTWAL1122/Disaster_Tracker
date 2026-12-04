@@ -44,7 +44,10 @@ file, and the amendment must say why.
    and recording the before and after scores.
 
 9. **Be a good citizen of free services.** Follow each service's usage policy: Nominatim
-   allows at most 1 request per second and requires an identifying User-Agent.
+   allows at most 1 request per second and requires an identifying User-Agent. News sites:
+   obey `robots.txt`, read with our own User-Agent, and wait at least 2 s between two pages of
+   a site, or its `Crawl-delay`. GDELT: at most one request every 5 s. ReliefWeb: only with an
+   app name it approved. A source whose terms forbid automated reading is not used (amendment C4).
 
 10. **External services sit behind interfaces.** The LLM, geocoder, news fetchers and
     notifiers are injected. Tests use fakes, so the normal test suite runs offline, with no
@@ -73,6 +76,7 @@ file, and the amendment must say why.
 | Boundaries | GADM or geoBoundaries files the user downloads and loads; never committed or shipped (licences) |
 | Country codes | `pycountry` (ISO 3166) |
 | Map output | GeoJSON (EPSG:4326) for QGIS |
+| News collection | `feedparser` (RSS/Atom), `trafilatura` (main text of a page), `py3langid` (language); GDELT DOC 2.0 and ReliefWeb v2 APIs (amendment C4) |
 | Tests | `pytest`; lint with `ruff` |
 | Secrets | `.env` in the project folder (git-ignored); `.env.example` is committed |
 
@@ -83,3 +87,4 @@ file, and the amendment must say why.
 | C1 | 2026-12-03 | 6 | "The model is pinned in config" became "a model name is a request, not a guarantee": record the answering model, warn on change, choose by measurement | Google answers `gemini-2.5-flash` with `gemini-3.5-flash-lite` (from 2026-12-01), and `gemini-3.5-flash` with `gemini-3.6-flash`. Both ignore `temperature=0`. The same article gave Morigaon deaths `None` on one run and `0` on the next. Evidence: spec 001 design, amendment A1 |
 | C2 | 2026-12-03 | Tech baseline | Added Alembic for schema changes | Spec 002 adds a column to an existing table, and `create_all` can't do that. Batch processing (spec 002) is when users start keeping a database, so upgrades must keep the data. Evidence: spec 002 design §7 |
 | C3 | 2026-12-03 | 5, Tech baseline | Rule 5: areas carry their boundary dataset's own code, not "GADM, Census of India". Added Shapely, pycountry and user-loaded boundary files | No openly licensed boundary file with labelled Census 2011 or LGD district codes could be verified: GADM's `CC_2` is `NA` for Assam, geoBoundaries has only its `shapeID`. A crosswalk is parked. Point-in-polygon and distance need a geometry library; GADM forbids redistribution. Evidence: spec 004 design §2 |
+| C4 | 2026-12-05 | 9, Tech baseline | Rule 9 covers news sites (robots.txt, 2 s or Crawl-delay per site), GDELT (5 s) and ReliefWeb (approved app name). Added feedparser, trafilatura and py3langid | Spec 006 downloads pages from many sites. Google News's robots.txt forbids its feeds, so it is not used. GDELT answers 429 to faster requests; ReliefWeb's v2 API refuses an unapproved app name (403). Python's robots.txt reader sends its own User-Agent, which firewalls refuse, so robots.txt is read with ours. Evidence: spec 006 design §2 |

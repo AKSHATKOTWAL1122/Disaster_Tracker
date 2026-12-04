@@ -13,7 +13,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 003 | [Accuracy harness](003-accuracy-harness/requirements.md) | Hand-labelled gold set format and scorer (per-field accuracy). Sanity checks: number appears in text, date not in future, totals add up. Per-event confidence. Review queue for low-confidence or very large numbers. Baseline score recorded. Run-to-run consistency per model (same article, N runs), used to choose the model. Record each model's listed dated version (`models.get(name).version`, a free call) with every request: the reply names only the model, so a silent update behind the same name goes unseen (spec 002 design §11). Re-extract stored articles with a new model or prompt version, reusing the LLM log. **Known defect to fix and measure:** `gemini-3.1-flash-lite` gives deaths = 0 for "no deaths have been reported" (live test S001-8.3 fails on it until then). | 4 | 001, 002 | **Done** |
 | 004 | [Location quality](004-location-quality/requirements.md) | Gazetteer of official boundaries (GADM or geoBoundaries, loaded by the user). Every point gets its district and state codes. District names matched by spelling variants, not exact text. Point-outside-district and outside-state checks lower confidence. Precision from the matched OSM object. Districts Nominatim can't find placed from the gazetteer. Roads and rivers stored as lines (a second map layer). `dtrack locate` updates stored reports. | 3 | 002 | **Done** |
 | 005 | [Merge duplicate reports into events](005-merge-events/requirements.md) | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. `dtrack merge`; a person can split and join. | 2 | 001, 004 | **Done** |
-| 006 | Automatic ingestion | RSS, Google News, GDELT and ReliefWeb fetchers. Article text extraction. URL check before fetching. Language detection; local-language articles (Hindi, Bengali, Hebrew…) extracted directly. Runs on a schedule. | 1 | 002, 003, 005 | Planned |
+| 006 | [Automatic ingestion](006-automatic-ingestion/requirements.md) | RSS, GDELT and ReliefWeb fetchers (Google News dropped: its robots.txt forbids its feeds). robots.txt and a delay per site. Article text extraction. URL check before fetching. Hazard-word filter before the LLM. Language detection; local-language articles (Hindi, Bengali, Assamese, Hebrew) extracted directly, names in Latin script. Figure checks read their digits and number words. Runs on a schedule (launchd, cron). | 1 | 002, 003, 005 | **Done** |
 | 007 | PostgreSQL + PostGIS | Same data model on PostGIS, geometry columns, QGIS live connection (no more GeoJSON refresh), spatial queries ("events within 50 km of this river"), data migration from SQLite. | 5 | 001–005 | Planned |
 | 008 | Dashboard & summaries | Web map for people who don't use QGIS (Streamlit + Folium). Daily and weekly summary reports from the database. | 7 | 005 | Planned |
 | 009 | Alerts | Watch rules ("new flood with > 1,000 displaced in a district I watch") sent by email, Slack or Telegram. | 7 | 005, 006 | Planned |
@@ -34,6 +34,25 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   PostGIS through five rounds of schema changes.
 
 ## Ideas parked for later specs
+
+- *(from 006, fix first)* **Known defect: event dates on real pages.** The LLM never sees the article's
+  publication date, so "today" and "on Friday" get a guessed year: 5 of 7 dated articles in spec 006's
+  first real fetch were dated 2023–2025 instead of 2026-12 (tasks.md, Verification). Give the LLM the
+  publication date (a prompt and cache-key change, measured), and flag a current event dated long before
+  its article. Before running `dtrack schedule` for real.
+- *(from 006)* Near-duplicate articles: wire copies of one story with a different first line are two
+  articles and two LLM requests. Their reports merge into one event (spec 005), so the map is right; only
+  the cost is doubled.
+- *(from 006)* Check `irrelevant` pages again after the hazard word lists grow; they are never re-fetched now.
+- *(from 006)* ReliefWeb's PDF attachments (situation reports): only the report's body is read.
+- *(from 006)* Pages that need JavaScript or a login give `no_text`. Not planned: it would mean a browser
+  or pretending to be one (constitution rule 9).
+- *(from 006)* Google News: not planned while its robots.txt forbids its feeds.
+- *(from 006)* Conflict news: a Hebrew story about 80 drones striking Nizhny Novgorod Oblast gave a
+  `storm` report there. The hazard list has no conflict type, and the model picked a wrong hazard rather
+  than `other`. Belongs with extending the hazard list (above), measured.
+- *(from 006)* A private gold set of real local-language articles. The synthetic four showed that place
+  names in Assamese script come and go with unrelated prompt wording (spec 006 design §9).
 
 - Extend the LLM hazard list (cold wave for Delhi, glacial lake outburst flood, riverine vs
   coastal flood, mudslide, avalanche). Waits for spec 003 so the change can be measured.
@@ -59,6 +78,10 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   drafts showed that small wording changes move other fields. Re-check the model choice on it.
 - *(from 003)* `gemini-3.1-flash-lite` takes the "ALSO READ: Earthquake … off Japan's coast"
   headline as a past event (not exported, its 0 flagged). Fix and measure with the real gold set.
+  *(006)* It happens on real pages too, and as a current event: the first real `dtrack fetch` made a
+  "flood, Lucknow" report (high confidence, mapped) out of an "Also Read: Rajnath takes stock of
+  flood-hit areas in Lucknow" line inside an Aero India story. trafilatura keeps such link lines in the
+  main text; sites write them in every language ("यह भी पढ़ें", "আরও পড়ুন").
 
 ## Who it's for
 

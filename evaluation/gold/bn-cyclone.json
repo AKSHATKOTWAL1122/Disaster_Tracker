@@ -1,0 +1,66 @@
+{
+  "source": "synthetic",
+  "note": "Bengali, read directly, with Bengali digits (২৬, ৪০, ১,২০০). 'দুজনের' (of two people) and 'আট হাজার' (eight thousand) in words. 'কোনও হতাহতের খবর এখনও পাওয়া যায়নি' (no casualties reported yet) in Digha is null.",
+  "published": "2025-05-26",
+  "covers": [
+    "local-language",
+    "multi-event",
+    "null-not-zero",
+    "number-words"
+  ],
+  "events": [
+    {
+      "label": "Sagar Island",
+      "event_type": [
+        "cyclone",
+        "storm"
+      ],
+      "place": [
+        "Sagar Island",
+        "Sagar",
+        "Sagardwip",
+        "Sagar Dwip"
+      ],
+      "district": [
+        "South 24 Parganas",
+        "South Twenty Four Parganas",
+        "Dakshin 24 Parganas"
+      ],
+      "state": "West Bengal",
+      "country_code": "in",
+      "date": [
+        "2025-05-26",
+        "2025-05"
+      ],
+      "deaths": 2,
+      "displaced": 40000,
+      "shelters_damaged": 1200,
+      "is_current_event": true
+    },
+    {
+      "label": "Digha",
+      "event_type": [
+        "cyclone",
+        "storm",
+        "flood"
+      ],
+      "place": "Digha",
+      "district": [
+        "Purba Medinipur",
+        "Purba Midnapore",
+        "East Medinipur",
+        "East Midnapore"
+      ],
+      "state": "West Bengal",
+      "country_code": "in",
+      "date": [
+        "2025-05-26",
+        "2025-05"
+      ],
+      "deaths": null,
+      "displaced": 8000,
+      "shelters_damaged": null,
+      "is_current_event": true
+    }
+  ]
+}

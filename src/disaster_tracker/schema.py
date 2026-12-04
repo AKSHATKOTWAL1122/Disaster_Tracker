@@ -58,11 +58,14 @@ class DisasterEvent(BaseModel):
     # Optional numbers, default None -> "not reported" is NOT the same as "zero"
     # "No deaths have been reported" became 0 (spec 001 A1). The rule sits on the field, where the
     # model decides the value: the same rule only in the system prompt didn't fix it (spec 003 §12).
+    # In Hindi and Hebrew it still became 0 (spec 006 design §9): the rule now says it holds in any language.
     deaths: int | None = Field(
         default=None, ge=0,
         description=(
             "Number of PEOPLE killed. None if not reported. 'No deaths have been reported' or 'no deaths were "
-            "reported' is not a number: None. 0 only if the article says as a fact that nobody died"
+            "reported' is not a number: None. This holds in every language: wherever the article says that no "
+            "deaths or casualties have been reported or are known so far, the value is None. 0 only if the "
+            "article says as a fact that nobody died"
         ),
     )
     displaced: int | None = Field(

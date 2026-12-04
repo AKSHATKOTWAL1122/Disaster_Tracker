@@ -113,3 +113,23 @@ def test_features_carry_confidence_and_review_status(sessions, tmp_path):
     props = {f["properties"]["place"]: f["properties"] for f in json.loads(path.read_text())["features"]}
     assert {p: (v["confidence"], v["review_status"]) for p, v in props.items()} == {
         "Dhemaji": ("high", None), "Morigaon": ("medium", "accepted"), "Haflong": ("low", "pending")}
+
+
+def test_a_sentence_ends_at_the_danda():
+    """S006-6.4: Hindi, Bengali and Assamese end sentences with । ; each is shown on its own."""
+    from disaster_tracker.review import sentences_naming
+
+    text = "दरभंगा में बाढ़ आई है। Sitamarhi में 12 हजार लोग निकाले गए। बाकी इलाके सुरक्षित हैं।"
+    assert sentences_naming(text, ["Sitamarhi"]) == ("Sitamarhi में 12 हजार लोग निकाले गए।",)
+
+
+def test_without_a_sentence_naming_the_place_the_sentences_stating_its_figures_are_shown():
+    """S006-6.4: the LLM names places in Latin script; in a Hindi article the figures find the sentences."""
+    from pathlib import Path
+
+    from disaster_tracker.review import sentences_naming
+
+    text = (Path(__file__).resolve().parents[1] / "evaluation" / "gold" / "hi-bihar-flood.txt").read_text("utf-8")
+    found = sentences_naming(text, [None, "Sitamarhi", "Sitamarhi"], [None, 12000, 300])
+    assert found == ("वहां 12 हजार लोगों को सुरक्षित स्थानों पर पहुंचाया गया है और 300 कच्चे मकान क्षतिग्रस्त हुए हैं।",)
+    assert sentences_naming(text, ["Sitamarhi"], [None, None, None]) == ()

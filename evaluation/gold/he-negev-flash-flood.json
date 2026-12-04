@@ -1,0 +1,101 @@
+{
+  "source": "synthetic",
+  "note": "Hebrew, read directly. 'שני' (two) in words. One event per place: the stream, the road, the village. '35 משפחות' are families, not people: displaced is null. 'על נפגעים בכפר לא דווח' (no casualties reported in the village) is null.",
+  "published": "2025-01-03",
+  "covers": [
+    "local-language",
+    "multi-event",
+    "null-not-zero",
+    "number-words",
+    "people-not-families",
+    "landmark"
+  ],
+  "events": [
+    {
+      "label": "Nahal Zin",
+      "event_type": [
+        "flash_flood",
+        "flood"
+      ],
+      "landmark": [
+        "Nahal Zin",
+        "Nahal Tzin",
+        "Zin",
+        "Tzin",
+        "Wadi Zin",
+        null
+      ],
+      "place": [
+        "Sde Boker",
+        "Sde Boqer"
+      ],
+      "state": [
+        "Negev",
+        "Southern District",
+        null
+      ],
+      "country_code": "il",
+      "date": [
+        "2025-01-03",
+        "2025-01"
+      ],
+      "deaths": 2,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Route 40",
+      "event_type": [
+        "flash_flood",
+        "flood",
+        "storm"
+      ],
+      "landmark": "Route 40",
+      "place": "Mitzpe Ramon",
+      "state": [
+        "Negev",
+        "Southern District",
+        null
+      ],
+      "country_code": "il",
+      "date": [
+        "2025-01-03",
+        "2025-01"
+      ],
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": null,
+      "is_current_event": true
+    },
+    {
+      "label": "Wadi al-Na'am",
+      "event_type": [
+        "flash_flood",
+        "flood",
+        "storm"
+      ],
+      "place": [
+        "Wadi al-Na'am",
+        "Wadi an-Na'am",
+        "Wadi el-Na'am",
+        "Wadi al Naam",
+        "Wadi Naam"
+      ],
+      "state": [
+        "Negev",
+        "Southern District",
+        null
+      ],
+      "country_code": "il",
+      "date": [
+        "2025-01-03",
+        "2025-01"
+      ],
+      "deaths": null,
+      "displaced": null,
+      "shelters_damaged": 40,
+      "is_current_event": true
+    }
+  ]
+}

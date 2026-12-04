@@ -1,5 +1,6 @@
 """Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache. Spec 003: checks, review.
-Spec 004: admin_areas, codes, ranks and line geometry. Spec 005: merge status, the event's range and highest figures).
+Spec 004: admin_areas, codes, ranks and line geometry. Spec 005: merge status, the event's range and highest figures.
+Spec 006: feed_items and source_runs, for automatic fetching).
 
 articles 1─* reports *─1 events, and reports/events *─1 locations.
 A report is one event as one article describes it, so every number traces to one article.
@@ -273,3 +274,47 @@ class AdminArea(Base):
     geometry: Mapped[bytes] = mapped_column(LargeBinary)           # WKB, lon/lat (EPSG:4326)
     source_file: Mapped[str] = mapped_column(Text)
     loaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FeedItem(Base):
+    """One page a news source listed, and what became of it (spec 006, design §3).
+
+    Recorded once per normalised URL (S006-2.5), so a page is never downloaded twice once it has a
+    final status: everything but `pending` and `failed`.
+    """
+
+    __tablename__ = "feed_items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(Text)                         # as the source gave it
+    url_normalized: Mapped[str] = mapped_column(Text, unique=True)
+    source: Mapped[str] = mapped_column(Text)                      # the source that listed it first
+    source_kind: Mapped[str] = mapped_column(String(10))           # rss / gdelt / reliefweb
+    title: Mapped[str | None] = mapped_column(Text)
+    outlet: Mapped[str | None] = mapped_column(Text)
+    published_on: Mapped[date | None] = mapped_column(Date)
+    listed_text: Mapped[str | None] = mapped_column(Text)          # a ReliefWeb report's body
+    status: Mapped[str] = mapped_column(String(12), index=True)
+    detail: Mapped[str | None] = mapped_column(Text)               # why, for a person
+    language: Mapped[str | None] = mapped_column(String(8))        # detected from the page's text
+    attempts: Mapped[int] = mapped_column(default=0)               # failed attempts (S006-7.3)
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    article_id: Mapped[int | None] = mapped_column(ForeignKey("articles.id"))
+
+    article: Mapped[Article | None] = relationship()
+
+
+class SourceRun(Base):
+    """One listing of one source by `dtrack fetch` (S006-2.6)."""
+
+    __tablename__ = "source_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(Text, index=True)
+    source_kind: Mapped[str] = mapped_column(String(10))
+    listed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(10))                # ok / failed / skipped
+    items: Mapped[int] = mapped_column(default=0)
+    new_items: Mapped[int] = mapped_column(default=0)
+    error: Mapped[str | None] = mapped_column(Text)

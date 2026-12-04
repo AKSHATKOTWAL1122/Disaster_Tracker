@@ -252,3 +252,28 @@ def test_a_database_failure_keeps_the_logged_answer_for_next_time(sessions):
                        search=FakeSearch(ASSAM_HITS))
     assert [count(sessions, m) for m in (Article, Report, Event)] == [0, 0, 0]
     assert count(sessions, LLMCall) == 1
+
+
+# ------------------------------------------------------------------ spec 006 ----
+
+def test_every_new_article_gets_its_language(sessions):
+    """S006-6.1: ingest detects the text's language (ISO 639-1) and saves it; a given language is kept."""
+    from pathlib import Path
+
+    hindi = (Path(__file__).resolve().parents[1] / "evaluation" / "gold" / "hi-bihar-flood.txt").read_text("utf-8")
+    english, _, _ = ingest_assam(sessions)
+    local, _, _ = ingest_assam(sessions, hindi)
+    given, _, _ = ingest_assam(sessions, "Some text that is new.", meta=ArticleMeta(language="xx"))
+    numbers, _, _ = ingest_assam(sessions, "12,000 / 45 / 2025-07-04")
+    with sessions() as s:
+        assert [s.get(Article, r.article_id).language for r in (english, local, given, numbers)] == [
+            "en", "hi", "xx", None]
+
+
+def test_the_llm_gets_the_text_in_its_own_language(sessions):
+    """S006-6.2: the article is sent unchanged: no translation, the same text that is saved."""
+    hebrew = "שני מטיילים נהרגו לאחר שנסחפו בשיטפון בנחל צין."
+    result, extractor, _ = ingest_assam(sessions, hebrew)
+    assert extractor.calls == [hebrew]
+    with sessions() as s:
+        assert s.get(Article, result.article_id).text == hebrew

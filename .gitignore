@@ -22,3 +22,6 @@ data/
 .DS_Store
 .idea/
 .vscode/
+
+# Personal settings for `dtrack fetch` (copy of sources.example.toml)
+sources.toml

@@ -1,4 +1,5 @@
-"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8; spec 004 §12; spec 005 §10)."""
+"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8; spec 004 §12; spec 005 §10;
+spec 006 §13)."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ DEFAULT_GEOCODE_CACHE_DAYS = 90
 DEFAULT_MERGE_KM = 10.0        # two reports this close can be one event (spec 005, S005-2.1)
 DEFAULT_MERGE_DAYS = 3         # ... if their dates are at most this many days apart
 LANDMARKS_FILE = "disaster_landmarks.geojson"
+DEFAULT_SOURCES_FILE = "sources.toml"   # what `dtrack fetch` watches (spec 006, S006-1.1)
 
 
 class ConfigError(Exception):
@@ -37,6 +39,10 @@ class Settings:
     landmarks_geojson_path: Path | None = None               # None: next to geojson_path (S004-6.3)
     merge_km: float = DEFAULT_MERGE_KM                       # S005-2.4
     merge_days: int = DEFAULT_MERGE_DAYS
+    data_dir: Path = Path("data")                            # fetch.lock and fetch.log (spec 006 §11)
+    sources_path: Path = Path(DEFAULT_SOURCES_FILE)          # S006-1.1
+    fetch_user_agent: str = DEFAULT_USER_AGENT               # S006-3.3
+    reliefweb_appname: str | None = None                     # S006-2.4
 
     @property
     def landmarks_path(self) -> Path:
@@ -99,15 +105,22 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
     database_url = get("DT_DATABASE_URL") or f"sqlite:///{data_dir / 'disaster_tracker.db'}"
     geojson_path = Path(get("DT_GEOJSON_PATH") or data_dir / "disaster_events.geojson")
 
+    nominatim_user_agent = get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT
+
     return Settings(
         google_api_key=get("GOOGLE_API_KEY"),
         llm_model=model,
         database_url=database_url,
         geojson_path=geojson_path,
         nominatim_url=get("DT_NOMINATIM_URL") or DEFAULT_NOMINATIM_URL,
-        nominatim_user_agent=get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT,
+        nominatim_user_agent=nominatim_user_agent,
         geocode_cache_days=int(cache_days_text),
         landmarks_geojson_path=Path(landmarks) if (landmarks := get("DT_LANDMARKS_GEOJSON_PATH")) else None,
         merge_km=merge_km,
         merge_days=int(merge_days_text),
+        data_dir=data_dir,
+        sources_path=Path(get("DT_SOURCES") or DEFAULT_SOURCES_FILE),
+        # One identity for every site: a person who put contact details in DT_NOMINATIM_USER_AGENT gets them here too.
+        fetch_user_agent=get("DT_FETCH_USER_AGENT") or nominatim_user_agent,
+        reliefweb_appname=get("DT_RELIEFWEB_APPNAME"),
     )

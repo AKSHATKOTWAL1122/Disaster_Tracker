@@ -4,11 +4,12 @@ from disaster_tracker.db import init_db, make_engine
 
 ALL_TABLES = {"articles", "reports", "events", "locations", "hazard_types",   # the data model (spec 001)
               "admin_areas",                                                   # the gazetteer (spec 004)
-              "llm_calls", "geocode_cache", "alembic_version"}                 # log, cache, migrations (spec 002)
+              "llm_calls", "geocode_cache", "alembic_version",                 # log, cache, migrations (spec 002)
+              "feed_items", "source_runs"}                                     # what fetch saw (spec 006)
 
 
 def test_four_tables_plus_hazard_lookup(tmp_path):
-    """S004-9.2: the four data tables, hazard_types and admin_areas, plus only the log, cache and Alembic's table."""
+    """S004-9.2, S006-9.1: the data tables, hazard_types, admin_areas, the log, cache, fetch tables and Alembic's."""
     engine = make_engine(f"sqlite:///{tmp_path / 'nested' / 'folder' / 'x.db'}")  # folder is created
     init_db(engine)
     assert set(inspect(engine).get_table_names()) == ALL_TABLES

@@ -112,3 +112,15 @@ def test_the_fingerprint_changes_with_texts_and_labels_only(tmp_path):
     text = folder / "assam-floods.txt"
     text.write_text(text.read_text().replace("Haflong", "Halflong"), encoding="utf-8")
     assert load_gold(folder).fingerprint != original
+
+
+def test_the_gold_set_has_local_language_articles_each_with_a_null_deaths_case():
+    """S006-6.5: synthetic Hindi, Bengali, Assamese and Hebrew articles; each has an event whose deaths are null."""
+    from disaster_tracker.language import detect
+
+    gold = load_gold(Path(__file__).resolve().parents[1] / "evaluation" / "gold")
+    local = {detect(a.text): a for a in gold.articles if "local-language" in a.covers}
+    assert set(local) == {"hi", "bn", "as", "he"}
+    for language, article in local.items():
+        assert article.source == "synthetic" and "null-not-zero" in article.covers, language
+        assert any(e.expected.get("deaths") == (None,) for e in article.events), language

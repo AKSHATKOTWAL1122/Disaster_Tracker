@@ -1,5 +1,5 @@
 """`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7; spec 004, R1, R7;
-spec 005, R4–R6).
+spec 005, R4–R6; spec 006, R1, R7, R8).
 
     dtrack ingest [FILE|-] [--url URL] [--title T] [--outlet NAME] [--published YYYY-MM-DD]
     dtrack batch PATH [PATH ...] [--stop-after N]
@@ -12,14 +12,20 @@ spec 005, R4–R6).
     dtrack locate
     dtrack merge
     dtrack events [list | show ID | split REPORT ... | join EVENT REPORT ...]
+    dtrack fetch [--source NAME ...] [--max-articles N] [--stop-after N]
+    dtrack sources
+    dtrack schedule [--every MINUTES [--max-articles N]] [--install | --remove]
 
 Exit codes: 0 success (a duplicate counts as success), 1 the LLM or database failed (for a
-batch or reextract: any article not done), 2 bad input or configuration, 130 interrupted.
+batch or reextract: any article not done; for a fetch: a source or an item failed), 2 bad input or
+configuration, 130 interrupted.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import platform
 import sys
 from collections.abc import Callable
 from datetime import date, timedelta
@@ -43,6 +49,17 @@ from disaster_tracker.evaluate import (
 )
 from disaster_tracker.export import export_geojson
 from disaster_tracker.extract import Extractor, GeminiExtractor
+from disaster_tracker.feeds import GdeltClient, Listers, ReliefWebClient
+from disaster_tracker.fetch import (
+    DEFAULT_MAX_ARTICLES,
+    Fetcher,
+    FetchSummary,
+    Lister,
+    Listing,
+    Processed,
+    run_fetch,
+    source_states,
+)
 from disaster_tracker.gazetteer import (
     BoundaryFileError,
     Gazetteer,
@@ -73,6 +90,9 @@ from disaster_tracker.reextract import Planned, Reextracted, outdated, reextract
 from disaster_tracker.regeocode import regeocode_failed
 from disaster_tracker.retry import describe
 from disaster_tracker.review import ACCEPTED, REJECTED, UnknownReports, decide, pending_reports
+from disaster_tracker.schedule import LOG_FILE, Job, LaunchAgent, LockBusy, ScheduleError, run_lock
+from disaster_tracker.sources import SourcesError, load_sources
+from disaster_tracker.web import PoliteFetcher
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
 
@@ -147,6 +167,25 @@ def _build_parser() -> argparse.ArgumentParser:
     join_cmd = event_commands.add_parser("join", help="put reports into an event")
     join_cmd.add_argument("event", type=int, metavar="EVENT")
     join_cmd.add_argument("reports", type=int, nargs="+", metavar="REPORT")
+
+    fetch = commands.add_parser(
+        "fetch", help="list the sources in sources.toml, download new pages and ingest the disaster news")
+    fetch.add_argument("--source", action="append", metavar="NAME", help="only this source; repeat for several")
+    fetch.add_argument("--max-articles", type=int, default=DEFAULT_MAX_ARTICLES, metavar="N",
+                       help=f"send at most N articles to the LLM; the rest wait for the next run "
+                            f"(default {DEFAULT_MAX_ARTICLES})")
+    fetch.add_argument("--stop-after", type=int, default=DEFAULT_STOP_AFTER, metavar="N",
+                       help=f"stop after N LLM or database failures in a row (default {DEFAULT_STOP_AFTER})")
+
+    commands.add_parser("sources", help="each source in sources.toml, its last listing and its items' statuses")
+
+    schedule = commands.add_parser(
+        "schedule", help="run `dtrack fetch` every N minutes: show the job, install or remove it, or its status")
+    schedule.add_argument("--every", type=int, metavar="MINUTES", help="how often (at least 15)")
+    schedule.add_argument("--max-articles", type=int, metavar="N", help="passed on to `dtrack fetch`")
+    change = schedule.add_mutually_exclusive_group()
+    change.add_argument("--install", action="store_true", help="install the job (macOS: a launchd agent)")
+    change.add_argument("--remove", action="store_true", help="remove the installed job")
     return parser
 
 
@@ -272,9 +311,13 @@ def _cached_search(settings: Settings, sessions: sessionmaker[Session], search: 
 
 def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
          search: SearchFn | None = None, settings: Settings | None = None, sleep: Sleep | None = None,
-         geometry: GeometryFn | None = None) -> int:
-    """Entry point. `extractor`, `search`, `geometry`, `settings` and `sleep` let tests run it offline, not waiting."""
+         geometry: GeometryFn | None = None, lister: Lister | None = None, fetcher: Fetcher | None = None,
+         system: str | None = None, agent: LaunchAgent | None = None) -> int:
+    """Entry point. `extractor`, `search`, `geometry`, `settings`, `sleep`, `lister`, `fetcher`, `system` and
+    `agent` let tests run it offline, not waiting, and without touching the real launchd."""
     args = _build_parser().parse_args(argv)
+    if args.command == "schedule":           # needs no database (S006-8.2)
+        return _schedule(args, settings, system or platform.system(), agent)
     try:
         settings = settings or load_settings()
         engine = make_engine(settings.database_url)
@@ -306,6 +349,10 @@ def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
         return _review(args, settings, sessions)
     if args.command == "reextract":
         return _reextract(args, settings, sessions, extractor, search, sleep, geometry)
+    if args.command == "fetch":
+        return _fetch(args, settings, sessions, extractor, search, sleep, geometry, lister, fetcher)
+    if args.command == "sources":
+        return _sources(settings, sessions)
     return _ingest(args, settings, sessions, extractor, search, sleep, geometry)
 
 
@@ -696,6 +743,194 @@ def _events(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
         _print_event_line(view)
     print(f"\n{total} event(s); {len(views)} merge more than one report." + (
         " See one with `dtrack events show ID`." if views else ""))
+    return EXIT_OK
+
+
+
+# ------------------------------------------------------------------------ spec 006 ----
+
+def _status(status: str) -> str:
+    return status.replace("_", " ")
+
+
+def _print_listing(listing: Listing) -> None:
+    head = f"  {listing.source.name} ({listing.source.kind}):"
+    if listing.status == "ok":
+        print(f"{head} {listing.items} listed, {listing.new_items} new")
+    elif listing.status == "skipped":
+        print(f"{head} skipped: {listing.error}")
+    else:
+        print(f"{head} FAILED: {listing.error}")
+
+
+def _print_processed(done: Processed) -> None:
+    """S006-7.4: one line per item: its status and why, its language, its title (or URL)."""
+    head = f"  [{done.number}/{done.total}]"
+    language = f" [{done.language}]" if done.language else ""
+    label = f" | {done.title or done.url}"
+    r = done.result
+    if done.status == "ingested" and r is not None:
+        joined = f", {done.joined} joined existing events" if done.joined else ""
+        pending = sum(1 for o in r.outcomes if o.review_status == "pending")
+        review = f", {pending} to review" if pending else ""
+        reused = " (stored LLM answer, no request)" if r.cached else ""
+        print(f"{head} ingested as article #{r.article_id}, {len(r.outcomes)} event(s){joined}{review}{reused}"
+              f"{language}{label}")
+    elif done.status == "pending":
+        print(f"{head} left for the next run: {done.detail}{label}")
+    else:
+        failed = done.status in ("failed", "gave_up")
+        status = _status(done.status).upper() if failed else _status(done.status)
+        print(f"{head} {status}: {done.detail}{language}{label}")
+
+
+def _print_fetch_summary(summary: FetchSummary, stop_after: int, sources_path: Path) -> None:
+    statuses = summary.statuses
+    parts = ", ".join(f"{n} {_status(s)}" for s, n in sorted(statuses.items(), key=lambda kv: (-kv[1], kv[0])))
+    left = f" {summary.not_reached} item(s) left pending for the next run." if summary.not_reached else ""
+    joined = f", {summary.joined} joined existing events" if summary.joined else ""
+    print(f"\n{len(summary.processed)} item(s) processed{': ' + parts if parts else ''}.{left} "
+          f"{summary.sent_to_llm} article(s) sent to the LLM; {summary.events} event(s) saved{joined}.")
+    for language, count in sorted(summary.unknown_languages.items()):                    # S006-5.4
+        print(f"{count} irrelevant article(s) in '{language}', a language with no hazard words: add some under "
+              f"[keywords] in {sources_path} if they might be disaster news.")
+    if summary.stopped:
+        print(f"Stopped after {stop_after} failures in a row: the LLM or the database looks unavailable "
+              "(a spent daily quota, say). The items not reached wait for the next run.", file=sys.stderr)
+    if summary.interrupted:
+        print("Interrupted. Articles already saved are kept; the rest wait for the next run.", file=sys.stderr)
+
+
+def _fetch(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session],
+           extractor: Extractor | None, search: SearchFn | None, sleep: Sleep | None,
+           geometry: GeometryFn | None, lister: Lister | None, fetcher: Fetcher | None) -> int:
+    """S006-2, 3, 4, 5, 7, 8.1: list the sources, process pending items, export, one run at a time."""
+    try:
+        if args.max_articles < 1 or args.stop_after < 1:
+            raise ConfigError("--max-articles and --stop-after must be 1 or more")
+        loaded = load_sources(settings.sources_path)
+        sources = loaded.named(args.source) if args.source else loaded.sources
+        logged, cached_search = _services(settings, sessions, extractor, search, sleep)
+    except (ConfigError, SourcesError) as err:                                         # S006-1.2
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+
+    if fetcher is None:
+        fetcher = PoliteFetcher(settings.fetch_user_agent, sleep=sleep)
+    if lister is None:
+        assert isinstance(fetcher, PoliteFetcher)
+        lister = Listers(fetcher, GdeltClient(settings.fetch_user_agent, sleep=sleep),
+                         ReliefWebClient(settings.reliefweb_appname, settings.fetch_user_agent, sleep=sleep))
+    locator = _locator(sessions, cached_search.inner, geometry)
+
+    def ingest(text: str, meta: ArticleMeta) -> IngestResult:
+        return ingest_article(sessions, text, extractor=logged, search=cached_search, meta=meta, locator=locator,
+                              rules=_rules(settings))
+
+    try:
+        with run_lock(settings.data_dir):                                                 # S006-8.1
+            print(f"Listing {len(sources)} source(s):")
+            summary = run_fetch(
+                sessions, sources, lister=lister, fetcher=fetcher, ingest=ingest, keywords=loaded.keywords,
+                max_articles=args.max_articles, stop_after=args.stop_after, on_listing=_print_listing,
+                on_queue=lambda n: print(f"Processing {n} pending item(s), newest first, at most "
+                                         f"{args.max_articles} to the LLM:"),
+                on_item=_print_processed, on_warning=_warn)
+            count = _export(settings, sessions)
+    except LockBusy as err:
+        print(f"{err}. This run changed nothing.")
+        return EXIT_OK
+    _print_fetch_summary(summary, args.stop_after, settings.sources_path)
+    print(f"{count} current mapped event(s) in {settings.geojson_path}")
+    if summary.interrupted:
+        return EXIT_INTERRUPTED
+    return EXIT_OK if summary.ok else EXIT_FAILED
+
+
+def _sources(settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """S006-1.3: each source, its items by status and its last listing. No request, no key."""
+    try:
+        loaded = load_sources(settings.sources_path)
+    except SourcesError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+    for state in source_states(sessions, loaded.sources):
+        s = state.source
+        print(f"{s.name} ({s.kind}) {s.describe()}")
+        if state.last_ok is None:
+            line = "never listed"
+        else:
+            line = (f"last listed {state.last_ok.listed_at:%Y-%m-%d %H:%M} UTC: {state.last_ok.items} items, "
+                    f"{state.last_ok.new_items} new")
+        if state.last is not None and state.last.status != "ok":
+            line += f" | last attempt {state.last.listed_at:%Y-%m-%d %H:%M} UTC {state.last.status.upper()}: " \
+                    f"{state.last.error}"
+        items = ", ".join(f"{n} {_status(st)}" for st, n in sorted(state.statuses.items(),
+                                                                    key=lambda kv: (-kv[1], kv[0])))
+        print(f"  {line} | items: {items or 'none'}")
+    if loaded.keywords:
+        extra = "; ".join(f"{lang}: {', '.join(words)}" for lang, words in sorted(loaded.keywords.items()))
+        print(f"Extra hazard words: {extra}")
+    return EXIT_OK
+
+
+def _schedule(args: argparse.Namespace, settings: Settings | None, system: str, agent: LaunchAgent | None) -> int:
+    """S006-8.2–8.4: print the job, install or remove it (macOS), or say whether it is installed."""
+    try:
+        settings = settings or load_settings()
+        if args.install and args.every is None:
+            raise ScheduleError("--install needs --every MINUTES")
+        if args.max_articles is not None and args.max_articles < 1:
+            raise ScheduleError("--max-articles must be 1 or more")
+        job = None if args.every is None else Job(
+            args.every, Path.cwd(), sys.executable, (settings.data_dir / LOG_FILE).absolute(), args.max_articles)
+        macos = system == "Darwin"
+        if not macos and job is not None:
+            line = job.crontab_line()
+    except (ConfigError, ScheduleError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+
+    if not macos:                                                                          # S006-8.3
+        if args.install or args.remove:
+            what = (f"add this line with `crontab -e`:\n{line}" if args.install else
+                    "delete the line that runs `-m disaster_tracker fetch` with `crontab -e`.")
+            print(f"error: dtrack installs a schedule only on macOS. On {system or 'this system'}, {what}",
+                  file=sys.stderr)
+            return EXIT_USAGE
+        if job is None:
+            print("dtrack can't see cron jobs: `crontab -l` lists them. `dtrack schedule --every MINUTES` prints "
+                  "the line to add.")
+        else:
+            print(f"Add this line with `crontab -e`:\n{line}")
+        return EXIT_OK
+
+    agent = agent or LaunchAgent(Path.home(), os.getuid())
+    try:
+        if args.remove:
+            print(f"Removed {agent.path}." if agent.remove() else "No schedule was installed.")
+            return EXIT_OK
+        if args.install:
+            assert job is not None
+            path = agent.install(job)
+            print(f"Installed {path}: `dtrack fetch` runs every {job.minutes} minutes in {job.folder}, the first "
+                  f"time in {job.minutes} minutes. Output: {job.log}. Remove it with `dtrack schedule --remove`.")
+            return EXIT_OK
+    except (OSError, ScheduleError) as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+    if job is not None:
+        print(f"The launchd agent for {agent.path}:\n")
+        print(job.plist().decode("utf-8"))
+        print("Install it with `dtrack schedule --every MINUTES --install`.")
+        return EXIT_OK
+    status = agent.status()
+    if not status.installed:
+        print("No schedule is installed. `dtrack schedule --every MINUTES --install` makes one.")
+    else:
+        loaded = "loaded" if status.loaded else "NOT loaded (log out and in, or install it again)"
+        print(f"Installed: {agent.path}, {loaded}. `dtrack fetch` runs every {status.minutes} minutes in "
+              f"{status.folder}: {' '.join(status.arguments)}")
     return EXIT_OK
 
 

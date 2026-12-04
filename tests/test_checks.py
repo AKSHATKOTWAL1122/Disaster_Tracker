@@ -150,3 +150,49 @@ def test_without_a_publication_date_the_day_saved_is_the_reference(sessions):
     with sessions() as s:
         (report,) = s.scalars(select(Report)).all()
     assert [f["check"] for f in report.flags] == ["future_date"]
+
+
+# ------------------------------------------------------------------ spec 006 ----
+
+@pytest.mark.parametrize(("text", "number"), [
+    ("25 हजार से अधिक लोग प्रभावित", 25000),
+    ("करीब 1.5 लाख लोग राहत शिविरों में", 150000),
+    ("डूबने से चार लोगों की मौत", 4),
+    ("दो लाख पचास हज़ार लोग", 250000),          # Hindi words with Indian multipliers, nukta or not
+    ("दोनों गांवों में", 2),                       # दो + नों
+    ("तीनों गांवों में", 3),                       # तीन + ों
+    ("१,५०० लोगों को निकाला गया", 1500),          # Devanagari digits
+    ("सागर में तीन करोड़ का नुकसान", 30000000),
+    ("সাগরদ্বীপে দুজনের মৃত্যু হয়েছে", 2),        # Bengali counting word জন + case ending
+    ("আট হাজার মানুষকে সরানো হয়েছে", 8000),
+    ("প্রায় ৪০ হাজার মানুষকে", 40000),            # Bengali digits with a multiplier
+    ("১,২০০টি কাঁচা বাড়ি", 1200),
+    ("ধেমাজি জিলাত তিনিজন লোকৰ মৃত্যু", 3),       # Assamese
+    ("১২ হাজাৰ লোকে সাহায্য শিবিৰত", 12000),
+    ("৫০০টা ঘৰ ক্ষতিগ্ৰস্ত", 500),
+    ("שני מטיילים נהרגו", 2),                    # Hebrew
+    ("ושלושה נעדרים", 3),                        # prefix ו "and"
+    ("כ-3,000 תושבים פונו", 3000),
+    ("שלושת אלפים תושבים", 3000),
+])
+def test_numbers_in_hindi_bengali_assamese_and_hebrew_are_found(text, number):
+    """S006-6.3: other scripts' digits, and Hindi, Bengali, Assamese and Hebrew number words and multipliers."""
+    assert number in numbers_in(text)
+
+
+def test_a_figure_stated_in_hindi_is_not_flagged():
+    """S006-6.3: the gold Hindi article's figures pass not_in_text; one that isn't stated is still flagged."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[1] / "evaluation" / "gold" / "hi-bihar-flood.txt").read_text("utf-8")
+    events = [make_event(place="Kusheshwar Asthan", deaths=4, displaced=150000, date="2025-08-12"),
+              make_event(place="Sitamarhi", deaths=7, displaced=12000, shelters_damaged=300, date="2025-08-12")]
+    flags = check_events(events, text, date(2025, 8, 12))
+    assert [f.check for f in flags[0] if f.check == "not_in_text"] == []       # 150,000 is also a large_figure
+    assert [(f.check, f.field) for f in flags[1]] == [("not_in_text", "deaths")]
+
+
+def test_english_number_parsing_is_unchanged_by_other_scripts():
+    """S006-6.3: an English text gives the same numbers as before; accented letters don't break a number."""
+    assert numbers_in("two hundred and fifty people near Négev, 1.2 lakh evacuated") == {250, 120000}
+    assert numbers_in("Safdarjung recorded 46.2°C") == set()

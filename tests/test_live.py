@@ -1,4 +1,4 @@
-"""Real Gemini + Nominatim. Opt-in: `uv run pytest -m live` (needs GOOGLE_API_KEY in .env)."""
+"""Real Gemini, Nominatim, news feeds and GDELT. Opt-in: `uv run pytest -m live` (needs GOOGLE_API_KEY in .env)."""
 
 import pytest
 
@@ -155,3 +155,48 @@ def test_real_nominatim_ranks_give_the_precision_and_a_road_gives_a_line():
     assert road.precision == "landmark" and road.osm_type in ("way", "relation"), road
     line = client.geometry(road.osm_type, road.osm_id)
     assert line["type"] in ("LineString", "MultiLineString"), line["type"]
+
+
+# ------------------------------------------------------------------ spec 006 ----
+
+@pytest.mark.live
+def test_a_real_feed_and_its_newest_page_are_read_politely():
+    """S006-2.1, S006-3.2, S006-4.1, S006-6.1: BBC Hindi's feed through robots.txt; a page's main text, in Hindi."""
+    from disaster_tracker.config import DEFAULT_USER_AGENT
+    from disaster_tracker.feeds import list_rss
+    from disaster_tracker.language import detect
+    from disaster_tracker.pages import MIN_TEXT, page_text
+    from disaster_tracker.sources import RssSource
+    from disaster_tracker.web import Blocked, NotArticle, PoliteFetcher
+
+    fetcher = PoliteFetcher(DEFAULT_USER_AGENT)
+    items = list_rss(RssSource("BBC Hindi", "https://feeds.bbci.co.uk/hindi/rss.xml"), fetcher)
+    assert len(items) >= 5 and all(i.url.startswith("https://") and i.title for i in items)
+    texts = []
+    for item in items[:5]:
+        try:
+            page = fetcher.get(item.url)
+        except (Blocked, NotArticle):
+            continue
+        if (found := page_text(page.body, page.final_url)).text and len(found.text) >= MIN_TEXT:
+            texts.append(found.text)
+    assert texts, "none of the 5 newest pages gave a main text"
+    assert detect(texts[0]) == "hi"
+
+
+@pytest.mark.live
+def test_gdelt_lists_articles_with_their_urls():
+    """S006-2.1, S006-2.3: a real GDELT article list; it is often busy, and then the test is skipped, not failed."""
+    import urllib.error
+
+    from disaster_tracker.config import DEFAULT_USER_AGENT
+    from disaster_tracker.feeds import GdeltClient
+    from disaster_tracker.sources import GdeltSource
+
+    try:
+        items = GdeltClient(DEFAULT_USER_AGENT)(GdeltSource("GDELT", "flood sourcecountry:IN", "1w", 10))
+    except urllib.error.HTTPError as err:
+        if err.code == 429:
+            pytest.skip("GDELT answered 429 three times: busy")
+        raise
+    assert items and all(i.url.startswith("http") for i in items)

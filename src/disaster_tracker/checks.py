@@ -11,6 +11,7 @@ or removes a value; it only adds a flag for a person to look at (constitution ru
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -73,7 +74,89 @@ _TENS = {w: 10 * i for i, w in enumerate(
     ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"], start=2)}
 _BIG = {"thousand": 10**3, "lakh": 10**5, "lakhs": 10**5, "lac": 10**5, "lacs": 10**5,
         "million": 10**6, "millions": 10**6, "crore": 10**7, "crores": 10**7, "billion": 10**9}
-_TOKEN = re.compile(r"\d[\d,]*(?:\.\d+)?|[a-z]+")
+def _mark_class() -> str:
+    """Every combining mark (Unicode Mn, Mc) in the Basic Multilingual Plane, as regex character-class ranges.
+
+    Indian scripts write vowels as marks: पांच is प + ा + ं + च. Python's \\w doesn't count marks as word
+    characters, so without them a word would split at every vowel sign.
+    """
+    ranges: list[tuple[int, int]] = []
+    for code in range(0x0300, 0x10000):
+        if unicodedata.category(chr(code)) in ("Mn", "Mc"):
+            if ranges and ranges[-1][1] == code - 1:
+                ranges[-1] = (ranges[-1][0], code)
+            else:
+                ranges.append((code, code))
+    return "".join(re.escape(chr(a)) + ("-" + re.escape(chr(b)) if b > a else "") for a, b in ranges)
+
+
+# A number in any script's digits (Python's \d and float() read ১২ and १२), or a word: letters and marks.
+_TOKEN = re.compile(rf"\d[\d,]*(?:\.\d+)?|[^\W\d_](?:[^\W\d_]|[{_mark_class()}])*")
+
+# Number words of other languages, mapped to the English vocabulary above, so the same parser reads
+# `दो लाख पचास हजार` as "two lakh fifty thousand" (spec 006, S006-6.3; design §9). Keys are normalised
+# with _native_key. Some are also common words (Bengali নয় "is not", তিনি "he"; Hebrew שני "second"): that
+# only makes the check more lenient for those values, never adds a false flag.
+_NATIVE_WORDS: dict[str, str] = {
+    # Hindi
+    "एक": "one", "दो": "two", "तीन": "three", "चार": "four", "पांच": "five", "पाँच": "five", "छह": "six",
+    "छः": "six", "छै": "six", "सात": "seven", "आठ": "eight", "नौ": "nine", "दस": "ten", "ग्यारह": "eleven",
+    "बारह": "twelve", "तेरह": "thirteen", "चौदह": "fourteen", "पंद्रह": "fifteen", "पन्द्रह": "fifteen",
+    "सोलह": "sixteen", "सत्रह": "seventeen", "अठारह": "eighteen", "उन्नीस": "nineteen", "बीस": "twenty",
+    "तीस": "thirty", "चालीस": "forty", "पचास": "fifty", "साठ": "sixty", "सत्तर": "seventy", "अस्सी": "eighty",
+    "नब्बे": "ninety", "सौ": "hundred", "हज़ार": "thousand", "हजार": "thousand", "लाख": "lakh", "करोड़": "crore",
+    "दर्जन": "dozen",
+    # Bengali
+    "এক": "one", "দুই": "two", "দু": "two", "তিন": "three", "চার": "four", "পাঁচ": "five", "ছয়": "six", "ছ": "six",
+    "সাত": "seven", "আট": "eight", "নয়": "nine", "দশ": "ten", "এগারো": "eleven", "বারো": "twelve", "তেরো": "thirteen",
+    "চোদ্দ": "fourteen", "চৌদ্দ": "fourteen", "পনেরো": "fifteen", "ষোলো": "sixteen", "সতেরো": "seventeen",
+    "আঠারো": "eighteen", "উনিশ": "nineteen", "বিশ": "twenty", "কুড়ি": "twenty", "ত্রিশ": "thirty",
+    "চল্লিশ": "forty", "পঞ্চাশ": "fifty", "ষাট": "sixty", "সত্তর": "seventy", "আশি": "eighty", "নব্বই": "ninety",
+    "শো": "hundred", "শত": "hundred", "হাজার": "thousand", "লাখ": "lakh", "লক্ষ": "lakh", "কোটি": "crore",
+    "ডজন": "dozen",
+    # Assamese (where it differs from Bengali)
+    "এটা": "one", "দুটা": "two", "তিনি": "three", "চাৰি": "four", "আঠ": "eight", "দহ": "ten", "এশ": "hundred",
+    "হাজাৰ": "thousand",
+    # Hebrew: masculine, feminine and construct forms
+    "אחד": "one", "אחת": "one", "שניים": "two", "שתיים": "two", "שני": "two", "שתי": "two", "שלושה": "three",
+    "שלוש": "three", "שלושת": "three", "ארבעה": "four", "ארבע": "four", "ארבעת": "four", "חמישה": "five",
+    "חמש": "five", "חמשת": "five", "שישה": "six", "שש": "six", "ששת": "six", "שבעה": "seven", "שבע": "seven",
+    "שבעת": "seven", "שמונה": "eight", "שמונת": "eight", "תשעה": "nine", "תשע": "nine", "תשעת": "nine",
+    "עשרה": "ten", "עשר": "ten", "עשרת": "ten", "עשרים": "twenty", "שלושים": "thirty", "ארבעים": "forty",
+    "חמישים": "fifty", "שישים": "sixty", "שבעים": "seventy", "שמונים": "eighty", "תשעים": "ninety",
+    "מאה": "hundred", "מאות": "hundred", "אלף": "thousand", "אלפים": "thousand", "מיליון": "million",
+}
+# Counting words Bengali and Assamese attach to a number (দুজনের "of two people", ৫০০টা "500 pieces"), and
+# Hindi's oblique plural (तीनों "all three", दोनों "both"). Removed only when what is left is a number word.
+_SUFFIXES = ("জনের", "জনকে", "জনৰ", "জনক", "জনই", "জন", "টির", "টিতে", "টি", "টাৰ", "টা", "ों", "नों")
+# Hebrew joins one-letter words to the next: ושלושה "and three", בשלושה "in three". At most two.
+_HEBREW_PREFIXES = "והבלמשכ"
+
+
+def _native_key(word: str) -> str:
+    return unicodedata.normalize("NFKC", word).casefold().replace("़", "")   # no Devanagari nukta
+
+
+_NATIVE = {_native_key(k): v for k, v in _NATIVE_WORDS.items()}
+
+
+def _english(token: str) -> str:
+    """The token itself, or the English number word a word of another language means."""
+    if token.isascii():
+        return token
+    key = _native_key(token)
+    if key in _NATIVE:
+        return _NATIVE[key]
+    for suffix in _SUFFIXES:
+        if key.endswith(suffix) and key[: -len(suffix)] in _NATIVE:
+            return _NATIVE[key[: -len(suffix)]]
+    rest = key
+    for _ in range(2):
+        if len(rest) > 2 and rest[0] in _HEBREW_PREFIXES:
+            rest = rest[1:]
+            if rest in _NATIVE:
+                return _NATIVE[rest]
+    return token
 
 
 def numbers_in(text: str) -> set[int]:
@@ -81,8 +164,10 @@ def numbers_in(text: str) -> set[int]:
 
     `12,000` and `1,20,000` -> 12000, 120000; `1.2 lakh` -> 120000; `forty-five` -> 45;
     `two lakh` -> 200000; `a dozen` -> 12. A decimal with no multiplier (`46.2`) gives nothing.
+    Spec 006 (S006-6.3): any script's digits (`१,५००`, `১২`), and Hindi, Bengali, Assamese and Hebrew
+    number words: `25 हजार` -> 25000, `দুজনের` -> 2, `ושלושה` -> 3.
     """
-    tokens = _TOKEN.findall(text.lower().replace("-", " "))
+    tokens = [_english(t) for t in _TOKEN.findall(text.lower().replace("-", " "))]
     found: set[int] = set()
     total = current = 0.0
     active = False

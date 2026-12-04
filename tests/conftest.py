@@ -270,3 +270,78 @@ class FakeGeometry:
         if self.fail:
             raise OSError("Nominatim unreachable")
         return self.lines.get((osm_type, osm_id))
+
+
+# ------------------------------------------------------- spec 006: the web ----
+
+class FakeResponse:
+    """What urllib.request.urlopen returns: a context manager with headers, read() and geturl()."""
+
+    def __init__(self, body: bytes | str, content_type: str | None = "text/html; charset=utf-8",
+                 final_url: str | None = None, headers: dict[str, str] | None = None):
+        self.body = body.encode("utf-8") if isinstance(body, str) else body
+        self.headers = email.message.Message()
+        if content_type:
+            self.headers["Content-Type"] = content_type
+        for name, value in (headers or {}).items():
+            self.headers[name] = value
+        self.final_url = final_url
+
+    def read(self, limit: int = -1) -> bytes:
+        return self.body if limit < 0 else self.body[:limit]
+
+    def geturl(self) -> str | None:
+        return self.final_url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+
+class FakeWeb:
+    """An opener for PoliteFetcher and the API clients: canned answers per URL, every request recorded.
+
+    An answer is a FakeResponse, an int (an HTTP error with that status), an exception, or a list of
+    those (one per attempt, the last repeated). A URL with no answer is a 404, so robots.txt is
+    "allow everything" unless a test gives one.
+    """
+
+    def __init__(self, answers: dict[str, Any] | None = None):
+        self.answers = dict(answers or {})
+        self.requests: list[urllib.request.Request] = []
+
+    @property
+    def urls(self) -> list[str]:
+        return [r.full_url for r in self.requests]
+
+    def __call__(self, request, timeout: float | None = None):
+        import urllib.request as _ur
+
+        request = request if isinstance(request, _ur.Request) else _ur.Request(request)
+        self.requests.append(request)
+        answer = self.answers.get(request.full_url, 404)
+        if isinstance(answer, list):
+            index = min(sum(1 for r in self.requests if r.full_url == request.full_url) - 1, len(answer) - 1)
+            answer = answer[index]
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(request.full_url, answer, f"HTTP {answer}", email.message.Message(), None)
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+
+class FakeClock:
+    """A monotonic clock that a fake sleep moves forward."""
+
+    def __init__(self):
+        self.now = 1000.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds

@@ -1,0 +1,81 @@
+# What `dtrack fetch` watches. Copy this file to sources.toml and keep what you need.
+# Every feed below answered, and its robots.txt allowed the feed and its articles, on 2026-12-05.
+# Spec 006 design §2 lists what was tried. Feeds move: `dtrack sources` shows which ones keep failing.
+
+# ---- Publishers' RSS and Atom feeds: name, url --------------------------------------------------
+
+[[rss]]
+name = "The Assam Tribune"
+url = "https://assamtribune.com/feed"
+
+[[rss]]
+name = "EastMojo"
+url = "https://www.eastmojo.com/feed/"
+
+[[rss]]
+name = "Northeast Now"
+url = "https://nenow.in/feed"
+
+[[rss]]
+name = "Odisha TV"
+url = "https://odishatv.in/feed"
+
+[[rss]]
+name = "The Hindu: National"
+url = "https://www.thehindu.com/news/national/feeder/default.rss"
+
+[[rss]]
+name = "BBC Hindi"
+url = "https://feeds.bbci.co.uk/hindi/rss.xml"
+
+[[rss]]
+name = "Amar Ujala"
+url = "https://www.amarujala.com/rss/breaking-news.xml"
+
+[[rss]]
+name = "BBC Bengali"
+url = "https://feeds.bbci.co.uk/bengali/rss.xml"
+
+[[rss]]
+name = "Sangbad Pratidin"
+url = "https://www.sangbadpratidin.in/feed/"
+
+[[rss]]
+name = "Ynet"
+url = "https://www.ynet.co.il/Integration/StoryRss2.xml"
+
+# ---- GDELT DOC 2.0 API: name, query, timespan (default 1d), max_records (default 75, up to 250) ----
+# GDELT searches an English translation of every article: write queries in English. Pick a language
+# with sourcelang:hindi, or a country with sourcecountry: and its FIPS code (India IN, Israel IS).
+# It allows one request every 5 seconds and often answers "429" anyway; `dtrack fetch` waits and
+# tries again.
+
+[[gdelt]]
+name = "GDELT: floods and landslides, India"
+query = "(flood OR landslide OR cloudburst) sourcecountry:IN"
+
+[[gdelt]]
+name = "GDELT: floods in Hindi"
+query = "flood sourcelang:hindi"
+
+[[gdelt]]
+name = "GDELT: floods, Israel"
+query = "flood sourcecountry:IS"
+
+# ---- ReliefWeb v2 API: name, countries (ISO 3166 alpha-3), query, limit (default 20) --------------
+# Needs DT_RELIEFWEB_APPNAME in .env: an app name ReliefWeb approved. Request one with the form at
+# https://apidoc.reliefweb.int/#appname. Without it these sources are skipped.
+
+[[reliefweb]]
+name = "ReliefWeb: India"
+countries = ["IND"]
+query = "flood OR cyclone OR landslide OR earthquake"
+
+# ---- Extra hazard words, per language (ISO 639-1) -------------------------------------------------
+# Built in: English, Hindi, Bengali, Assamese, Hebrew. An article without any hazard word is not sent
+# to the LLM. `dtrack fetch` tells you when articles in other languages were skipped. Words in a
+# non-Latin script match anywhere inside a word, and every list is used on every article, so avoid
+# short ones: Marathi "पूर" (flood) is inside Hindi "पूरा" (whole).
+
+[keywords]
+mr = ["महापूर", "भूस्खलन", "चक्रीवादळ"]

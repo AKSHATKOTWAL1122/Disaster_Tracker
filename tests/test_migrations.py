@@ -200,3 +200,27 @@ def test_a_spec004_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
     assert (report.merge_status, report.merge_note) == (None, None)
     assert (event.end_date, event.deaths_max, event.displaced_max, event.shelters_damaged_max,
             event.last_reported_on) == (None, None, None, None, None)
+
+
+def test_a_spec005_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
+    """S006-9.1: a spec 005 database (revision 0005) is upgraded; rows are kept, two empty tables are added."""
+    from disaster_tracker.models import Event, FeedItem, SourceRun
+
+    engine = make_spec001_database(tmp_path / "old.db")
+    with engine.begin() as connection:
+        command.stamp(alembic_config(connection), "0001")
+        command.upgrade(alembic_config(connection), "0005")
+        connection.execute(text("UPDATE reports SET merge_status = 'new', confidence = 'high', flags = '[]'"))
+    assert revision(engine) == "0005"
+    assert "feed_items" not in inspect(engine).get_table_names()
+
+    init_db(engine)
+
+    assert revision(engine) == HEAD and schema_differences(engine) == []
+    with session_factory(engine)() as s:
+        article = s.scalars(select(Article)).one()
+        report = s.scalars(select(Report)).one()
+        assert s.scalars(select(Event)).one().id == 1
+        assert s.scalars(select(FeedItem)).all() == [] and s.scalars(select(SourceRun)).all() == []
+    assert (article.text, article.language) == ("Floods in Dhemaji", None)
+    assert (report.merge_status, report.confidence, report.deaths) == ("new", "high", None)

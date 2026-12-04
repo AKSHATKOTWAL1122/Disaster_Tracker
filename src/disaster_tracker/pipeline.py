@@ -18,6 +18,9 @@ article names, and a landmark's line fetched. Also before the transaction, for t
 
 Spec 005: each report joins the event it describes, or starts one (merge.py), inside the same
 transaction, and the event's values are computed from all of its reports.
+
+Spec 006: every new article's language is detected and saved (S006-6.1). The text goes to the LLM as it
+is, in its own language (S006-6.2).
 """
 
 from __future__ import annotations
@@ -34,6 +37,7 @@ from disaster_tracker.articles import fingerprint, normalize_url
 from disaster_tracker.checks import Flag, check_events, confidence, needs_review
 from disaster_tracker.extract import Extraction, Extractor
 from disaster_tracker.geocode import GeocodeOutcome, SearchFn, geocode_event
+from disaster_tracker.language import detect
 from disaster_tracker.locate import AdminPlace, Located, Locator, admin_columns, location_for
 from disaster_tracker.merge import MergeRules, Placement, place_report
 from disaster_tracker.models import Article, Report, utcnow
@@ -50,6 +54,7 @@ class ArticleMeta:
     title: str | None = None
     outlet: str | None = None
     published_on: date | None = None
+    language: str | None = None           # ISO 639-1; detected from the text when not given (S006-6.1)
 
 
 @dataclass(frozen=True)
@@ -122,6 +127,7 @@ def ingest_article(
             article = Article(
                 text=text, fingerprint=fp, url=meta.url, url_normalized=normalize_url(meta.url),
                 title=meta.title, outlet=meta.outlet, published_on=meta.published_on, ingested_at=timestamp,
+                language=meta.language or detect(text),
             )
             session.add(article)
             outcomes = save_reports(session, article, extraction, located, timestamp, rules)

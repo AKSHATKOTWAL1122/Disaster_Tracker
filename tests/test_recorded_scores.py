@@ -59,3 +59,35 @@ def test_the_guard_reads_real_score_files():
     assert records
     for r in records:
         assert {"prompt_version", "prompt_fingerprint", "gold", "runs", "models"} <= set(r)
+
+
+EARLIER_SCORE = SCORES / "2026-12-05_prompt-003.1.json"     # prompt 003.1 on spec 006's 17 gold articles
+
+
+def field_accuracy(model: dict) -> dict[str, float]:
+    """Accuracy per field, from a score file's cells."""
+    totals: dict[str, list[int]] = {}
+    for cell in model["cells"]:
+        right_runs = totals.setdefault(cell["field"], [0, 0])
+        right_runs[0] += cell["correct"]
+        right_runs[1] += cell["runs"]
+    return {field: right / runs for field, (right, runs) in totals.items() if runs}
+
+
+def test_the_local_language_fix_is_measured_and_costs_no_field_anything():
+    """S006-6.6: the shipped prompt's score has no deaths false zero, the Hindi null is right in every run, and no
+    field is less accurate than with prompt 003.1 on the same gold set."""
+    record = json.loads(EARLIER_SCORE.read_text(encoding="utf-8"))
+    earlier = entry(record, DEFAULT_MODEL)
+    assert record["prompt_version"] == "003.1" and record["gold"]["fingerprint"] == GOLD.fingerprint
+    assert earlier["figures"]["deaths"]["false_zero"] > 0          # the defect was there, measured
+    scores = current_scores()
+    assert scores, "no recorded score for the current prompt (see S003-8.1)"
+    before = field_accuracy(earlier)
+    for score in scores:
+        assert score["figures"]["deaths"]["false_zero"] == 0
+        sitamarhi = next(c for c in score["cells"] if (c["article"], c["event"], c["field"]) ==
+                         ("hi-bihar-flood", "Sitamarhi", "deaths"))
+        assert sitamarhi["correct"] == sitamarhi["runs"], sitamarhi["got"]
+        after = field_accuracy(score)
+        assert {f: (before[f], after.get(f)) for f in before if after.get(f, 0) < before[f]} == {}

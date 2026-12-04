@@ -2,9 +2,10 @@
 
 News articles → disaster events → a traceable database → a QGIS map.
 
-Paste or pipe in a news article. Gemini pulls out every disaster event in it, OpenStreetMap
-finds coordinates, and everything is saved with a link to the article it came from. A
-GeoJSON layer is rebuilt for QGIS after every run.
+Paste or pipe in a news article, or let `dtrack fetch` collect them from news feeds, GDELT and
+ReliefWeb, on a schedule. Gemini pulls out every disaster event in it, in English, Hindi, Bengali,
+Assamese, Hebrew and other languages, OpenStreetMap finds coordinates, and everything is saved with
+a link to the article it came from. A GeoJSON layer is rebuilt for QGIS after every run.
 
 Built spec by spec: see [specs/README.md](specs/README.md) for the process,
 [specs/roadmap.md](specs/roadmap.md) for what's done and what's next, and
@@ -24,6 +25,9 @@ uv run dtrack ingest article.txt --url https://example.org/story --outlet "The D
 pbpaste | uv run dtrack ingest            # or pipe text in (macOS clipboard)
 uv run dtrack ingest                      # or paste, then press Enter and Control+D
 uv run dtrack batch articles/ more.jsonl  # many articles: .txt files, .jsonl files, folders
+uv run dtrack fetch                       # new articles from the sources in sources.toml (see below)
+uv run dtrack sources                     # each source's last listing and its items
+uv run dtrack schedule --every 60 --install   # fetch every hour (macOS; prints a crontab line elsewhere)
 uv run dtrack regeocode                   # try again the places whose lookup failed with an error
 uv run dtrack gazetteer load gadm41_IND_2.json.zip   # official district boundaries (see below)
 uv run dtrack locate                      # give stored reports their district codes and location checks
@@ -55,6 +59,66 @@ is reported with its file and line, and the batch carries on. After 3 failures i
 (`--stop-after N`) it stops, which usually means the daily Gemini quota is spent. Run the
 same command again later: finished articles are skipped, and answers Gemini already gave are
 reused, so nothing is paid twice. The same holds after Control+C.
+
+### Collecting articles automatically
+
+```bash
+cp sources.example.toml sources.toml      # then edit: news feeds, GDELT searches, ReliefWeb
+uv run dtrack fetch                       # list every source, download new pages, ingest disaster news
+uv run dtrack fetch --source "BBC Hindi" --max-articles 10
+```
+
+`sources.toml` lists three kinds of source:
+
+- `[[rss]]`: any RSS or Atom feed (`name`, `url`). The example has Indian, Bangladeshi and Israeli
+  outlets in English, Hindi, Bengali, Assamese and Hebrew.
+- `[[gdelt]]`: a [GDELT](https://www.gdeltproject.org/) search (`query`, `timespan`, `max_records`).
+  GDELT searches an English translation of every article, so write the query in English and pick the
+  language or country with `sourcelang:hindi` or `sourcecountry:IN`. It is often busy: a failed
+  listing is retried at the next run.
+- `[[reliefweb]]`: [ReliefWeb](https://reliefweb.int/) reports, by `countries` (ISO alpha-3) and `query`.
+  ReliefWeb's API needs an app name it has approved: request one at
+  <https://apidoc.reliefweb.int/#appname> and put it in `.env` as `DT_RELIEFWEB_APPNAME`. Until then
+  ReliefWeb sources are skipped.
+
+Google News is not supported: its `robots.txt` forbids reading its feeds.
+
+Each page is recorded once, by its URL, and processed once:
+
+| status | meaning |
+|---|---|
+| `pending` | listed, not processed yet (the `--max-articles` limit, default 30, was reached) |
+| `known_url` | an article with this URL is already stored |
+| `blocked` | the site's `robots.txt` forbids it, or the site refused us |
+| `not_article` | a PDF, an image, a page over 5 MB or gone (404) |
+| `no_text` | under 400 characters of main text (a video page, a paywall) |
+| `irrelevant` | no hazard word: never sent to Gemini |
+| `ingested`, `duplicate` | saved, or the same text was already stored |
+| `failed`, `gave_up` | an error; tried again at the next run, given up after 3 |
+
+The fetcher reads each site's `robots.txt`, waits 2 s between two pages of a site (or the site's
+`Crawl-delay`), and names itself with `DT_FETCH_USER_AGENT` (default: `DT_NOMINATIM_USER_AGENT`).
+Only articles with a hazard word reach Gemini: flood, बाढ़, বন্যা, বানপানী, שיטפון and 10 to 36 words
+per language in all. Other languages need words of their own under `[keywords]` in `sources.toml`; `dtrack
+fetch` says when it skipped articles in a language that has none.
+
+**Other languages.** Articles go to Gemini as they are, without translation. Gemini gives place names
+in Latin script, as OpenStreetMap has them, and the summary in English. The figure check reads
+Devanagari and Bengali digits and Hindi, Bengali, Assamese and Hebrew number words (`1.5 लाख`,
+`আট হাজার`, `שלושה`), and `dtrack review` shows the sentences that state a report's figures.
+Each article's language is stored in `articles.language`.
+
+**On a schedule.** `dtrack schedule --every 60` prints the job that runs `dtrack fetch` every hour
+in this folder; `--install` installs it as a launchd agent on macOS (it first runs an hour later),
+`--remove` removes it, and `dtrack schedule` alone says whether it is installed. On Linux it prints
+the line to add with `crontab -e`. The output goes to `data/fetch.log`. Only one fetch runs at a time:
+a second one exits at once, changing nothing. Make the interval at least 15 minutes; with the
+free Gemini tier, `--max-articles` keeps a day's runs within the daily quota.
+
+**Known problem, to fix next:** Gemini is not told the article's publication date, so an event the
+article dates only as "today" or "on Friday" can get the wrong year (the first real fetch dated 5 of 7
+articles in 2023–2025). Check the dates of fetched events, and wait for the fix before relying on a
+schedule.
 
 ### Failures, retries and warnings
 
@@ -175,7 +239,8 @@ went from right to wrong or back.
 score file and commit the new score file. The tests fail until there is a score for the current
 prompt and default model (constitution rule 8). The [gold set README](evaluation/gold/README.md)
 explains the format. Its articles are synthetic, because this repository is public; keep real
-articles in a private gold set under `data/gold/` and pass `--gold data/gold`.
+articles in a private gold set under `data/gold/` and pass `--gold data/gold`. Four of its 17
+articles are in Hindi, Bengali, Assamese and Hebrew.
 
 Every logged request also records the model's dated version from Google's model list
 (`llm_calls.model_version`). You get a `warning:` when it changes, since the figures from the
@@ -197,6 +262,8 @@ that changed. Use `--dry-run` first to see how many need a new request.
 | `hazard_types` | hazard | our code → GLIDE code and EM-DAT classification key |
 | `llm_calls` | request sent to Gemini (retries included) | `input_text`, `raw_output`, `requested_model`, `served_model`, `model_version`, `status`, tokens; each report's `llm_call_id` points here |
 | `geocode_cache` | question asked of Nominatim | the whole answer (`hits`) and when it was fetched |
+| `feed_items` | page a source listed | `url`, `source`, `status` (see above), `detail` (why), `language`, `attempts`, `article_id` |
+| `source_runs` | time a source was listed | `source`, `status` (ok, failed, skipped), `items`, `new_items`, `error` |
 
 A missing number is stored as empty (`NULL`), never `0`: "no deaths reported" is not "zero deaths".
 
@@ -233,7 +300,7 @@ Every feature carries `source_url` and `article_id` (the article that first repo
 
 ```bash
 uv run pytest               # offline: no network, no API key, no real waiting, runs in seconds
-uv run pytest -m live       # real Gemini + Nominatim (needs your key)
+uv run pytest -m live       # real Gemini, Nominatim, a news feed and GDELT (needs your key)
 uv run ruff check .
 uv run dtrack eval --compare evaluation/scores/<latest>.json   # after a prompt, schema or model change
 ```
