@@ -2,7 +2,8 @@
 
 Only reports with geocode_status = 'error' are retried. A `not_found` report would get
 the same answer from the same queries; `dtrack locate` (spec 004) places those from the gazetteer.
-A fixed report is located as at ingest (S004-7.4). No LLM call is made.
+A fixed report is located as at ingest (S004-7.4), and its event computed again (S005-4.5).
+The CLI then merges every report again (S005-4.4). No LLM call is made.
 """
 
 from __future__ import annotations
@@ -52,6 +53,5 @@ def _save(sessions: sessionmaker[Session], report_id: int, located: Located) -> 
         if located.geocode.status == "error":
             report.geocode_error = located.geocode.error
             return
-        # Only fill an empty event location. Once spec 005 merges reports, an event's location
-        # is chosen from all of them, and one repaired report must not overwrite it (design §5).
-        apply_located(session, report, located, event_location="fill")
+        # The event's location is chosen from all of its reports (S005-3.3, 4.5).
+        apply_located(session, report, located)

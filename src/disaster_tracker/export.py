@@ -1,4 +1,5 @@
-"""GeoJSON layers for QGIS (spec 001, R7; design §8. Spec 004: area codes, the landmarks layer).
+"""GeoJSON layers for QGIS (spec 001, R7; design §8. Spec 004: area codes, the landmarks layer.
+Spec 005: one feature per merged event, with its latest and highest figures).
 
 Rebuilt from the whole database on every run. Only CURRENT events with coordinates go
 on the map, and not events whose every report a reviewer rejected (S003-6.5). The rest stay in
@@ -21,6 +22,7 @@ import shapely
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload, sessionmaker
 
+from disaster_tracker.merge import counted, point_report, review_status
 from disaster_tracker.models import AdminArea, Event, Report
 
 # Property names the legacy export used. Kept so existing QGIS styles keep working (S001-7.2).
@@ -30,7 +32,9 @@ LEGACY_PROPERTIES = (
 )
 NEW_PROPERTIES = ("glide_code", "emdat_key", "emdat_subgroup", "source_url", "article_id", "report_count",
                   "confidence", "review_status",
-                  "admin_source", "admin1_code", "admin1_name", "admin2_code", "admin2_name")    # spec 004
+                  "admin_source", "admin1_code", "admin1_name", "admin2_code", "admin2_name",    # spec 004
+                  "end_date", "deaths_max", "displaced_max", "shelters_damaged_max", "last_reported",
+                  "article_ids")                                                                 # spec 005
 REJECTED = "rejected"
 
 class AreaNames:
@@ -55,6 +59,9 @@ def _properties(event: Event, names: AreaNames) -> dict[str, Any]:
     location = event.location
     assert location is not None  # the query only selects events with a location
     first: Report | None = event.reports[0] if event.reports else None
+    # The report that gives the event its point describes how it was found (S005-6.4).
+    point = point_report(counted(event.reports)) or first
+    articles = list(dict.fromkeys(r.article_id for r in event.reports))
     properties = {
         "id": event.id,
         "event_type": event.hazard_code,
@@ -70,9 +77,9 @@ def _properties(event: Event, names: AreaNames) -> dict[str, Any]:
         "shelters_damaged": event.shelters_damaged,
         "is_current_event": int(event.is_current),    # integer, as before, so old filters still work
         "summary": event.summary,
-        "geocoded_from": (f"{first.geocode_query} -> {location.feature_class}/{location.feature_type}"
-                          if first else None),
-        "precision": first.geocode_precision if first else None,
+        "geocoded_from": (f"{point.geocode_query} -> {location.feature_class}/{location.feature_type}"
+                          if point else None),
+        "precision": point.geocode_precision if point else None,
         "glide_code": event.hazard.glide_code,
         "emdat_key": event.hazard.emdat_key,
         "emdat_subgroup": event.hazard.emdat_subgroup,
@@ -80,13 +87,20 @@ def _properties(event: Event, names: AreaNames) -> dict[str, Any]:
         "article_id": first.article_id if first else None,
         "report_count": len(event.reports),
         "confidence": event.confidence,               # high / medium / low; null = not checked (S003-6.5)
-        "review_status": first.review_status if first else None,
+        "review_status": review_status(event.reports),     # pending, else accepted, else null (S005-6.4)
         # Where the point is, in official codes (S004-8.1). Names as the gazetteer spells them.
         "admin_source": event.admin_source,
         "admin1_code": event.admin1_code,
         "admin1_name": names.get(event.admin_source, 1, event.admin1_code),
         "admin2_code": event.admin2_code,
         "admin2_name": names.get(event.admin_source, 2, event.admin2_code),
+        # Spec 005: the event's range, its highest figures and every article behind it (S005-6.4).
+        "end_date": event.end_date,
+        "deaths_max": event.deaths_max,
+        "displaced_max": event.displaced_max,
+        "shelters_damaged_max": event.shelters_damaged_max,
+        "last_reported": event.last_reported_on.isoformat() if event.last_reported_on else None,
+        "article_ids": ",".join(map(str, articles)),
     }
     return properties
 
@@ -121,6 +135,7 @@ def _mapped_events(session: Session) -> list[Event]:
                 joinedload(Event.location),
                 joinedload(Event.hazard),
                 selectinload(Event.reports).joinedload(Report.article),
+                selectinload(Event.reports).joinedload(Report.location),
             )
             .order_by(Event.id)
         ).all())

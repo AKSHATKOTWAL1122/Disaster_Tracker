@@ -15,6 +15,9 @@ status. `save_reports` is shared with `dtrack reextract`, so both save in exactl
 Spec 004: after geocoding, every event is located (locate.py): placed from the gazetteer when
 Nominatim can't, given its district and state codes, checked against the district and state the
 article names, and a landmark's line fetched. Also before the transaction, for the same reason.
+
+Spec 005: each report joins the event it describes, or starts one (merge.py), inside the same
+transaction, and the event's values are computed from all of its reports.
 """
 
 from __future__ import annotations
@@ -32,7 +35,8 @@ from disaster_tracker.checks import Flag, check_events, confidence, needs_review
 from disaster_tracker.extract import Extraction, Extractor
 from disaster_tracker.geocode import GeocodeOutcome, SearchFn, geocode_event
 from disaster_tracker.locate import AdminPlace, Located, Locator, admin_columns, location_for
-from disaster_tracker.models import Article, Event, Report, utcnow
+from disaster_tracker.merge import MergeRules, Placement, place_report
+from disaster_tracker.models import Article, Report, utcnow
 from disaster_tracker.schema import DisasterEvent
 
 
@@ -58,6 +62,7 @@ class ReportOutcome:
     confidence: str | None = None         # high / medium / low (S004-3.4)
     review_status: str | None = None      # pending, or None (S003-6.2)
     admin: AdminPlace | None = None       # the district and state the point is in (S004-2.1)
+    placement: Placement | None = None    # the event it joined or started (S005-1.3, 6.3)
 
 
 @dataclass(frozen=True)
@@ -96,6 +101,7 @@ def ingest_article(
     meta: ArticleMeta | None = None,
     now: Callable[[], datetime] = utcnow,
     locator: Locator | None = None,
+    rules: MergeRules | None = None,
 ) -> IngestResult:
     meta = meta or ArticleMeta()
     if not text.strip():
@@ -118,7 +124,7 @@ def ingest_article(
                 title=meta.title, outlet=meta.outlet, published_on=meta.published_on, ingested_at=timestamp,
             )
             session.add(article)
-            outcomes = save_reports(session, article, extraction, located, timestamp)
+            outcomes = save_reports(session, article, extraction, located, timestamp, rules)
             article_id = article.id
     except IntegrityError as err:
         # Another process stored the same text between our check and our insert. Only the
@@ -140,40 +146,36 @@ def locate_all(events: list[DisasterEvent], search: SearchFn, locator: Locator |
 
 
 def save_reports(session: Session, article: Article, extraction: Extraction, located: list[Located],
-                 timestamp: datetime) -> tuple[ReportOutcome, ...]:
-    """Add one report and one event per extracted event to `article`, checked (spec 001 §5; S003-5, 6; S004-3).
+                 timestamp: datetime, rules: MergeRules | None = None) -> tuple[ReportOutcome, ...]:
+    """Add one report per extracted event to `article`, checked, each in its event (S003-5, 6; S004-3; S005-1).
 
-    Runs inside the caller's transaction. Flushes, so the returned outcomes carry their IDs.
+    Runs inside the caller's transaction. Reports are placed one by one, so the second report of an
+    article sees the first and stays out of its event (S005-1.4).
     """
+    rules = rules or MergeRules()
+    session.flush()                           # the article gets its ID, even with no events (S001-3.5)
     reference = article.published_on or timestamp.date()
     all_flags = check_events(extraction.events, article.text, reference)
-    saved: list[tuple[Report, DisasterEvent, Located, list[Flag]]] = []
+    outcomes = []
     for e, loc, figure_flags in zip(extraction.events, located, all_flags, strict=True):
         geo = loc.geocode
         flags = figure_flags + list(loc.flags)
-        location = location_for(session, geo.match, loc.geometry) if geo.match else None
-        shared = _place_and_figures(e)
-        codes = admin_columns(loc.admin)
-        level = confidence(flags)
-        # One new event per report until spec 005 merges them (S001-4.3).
-        event = Event(hazard_code=e.event_type, location=location, confidence=level,
-                      created_at=timestamp, updated_at=timestamp, **codes, **shared)
-        report = Report(
-            article=article, event=event, location=location, hazard_code=e.event_type,
-            search_names=list(e.search_names),
-            geocode_status=geo.status,
-            geocode_precision=geo.match.precision if geo.match else None,
-            geocode_query=geo.match.query if geo.match else None,
-            geocode_error=geo.error,
-            llm_model=extraction.model, prompt_version=extraction.prompt_version,
-            llm_call_id=extraction.llm_call_id, extracted_at=timestamp,
-            confidence=level, flags=[f.as_dict() for f in flags],
-            review_status="pending" if needs_review(flags) else None,
-            **codes, **shared,
-        )
-        session.add_all([event, report])
-        saved.append((report, e, loc, flags))
-    session.flush()   # assigns IDs; any constraint error surfaces here and rolls back
-    return tuple(ReportOutcome(r.id, r.event_id, e, loc.geocode, tuple(flags), r.confidence, r.review_status,
-                               loc.admin)
-                 for r, e, loc, flags in saved)
+        with session.no_autoflush:            # the report gets its event in place_report
+            location = location_for(session, geo.match, loc.geometry) if geo.match else None
+            report = Report(
+                article=article, location=location, hazard_code=e.event_type,
+                search_names=list(e.search_names),
+                geocode_status=geo.status,
+                geocode_precision=geo.match.precision if geo.match else None,
+                geocode_query=geo.match.query if geo.match else None,
+                geocode_error=geo.error,
+                llm_model=extraction.model, prompt_version=extraction.prompt_version,
+                llm_call_id=extraction.llm_call_id, extracted_at=timestamp,
+                confidence=confidence(flags), flags=[f.as_dict() for f in flags],
+                review_status="pending" if needs_review(flags) else None,
+                **admin_columns(loc.admin), **_place_and_figures(e),
+            )
+        placement = place_report(session, report, rules)   # flushes: IDs assigned, constraints checked
+        outcomes.append(ReportOutcome(report.id, report.event_id, e, geo, tuple(flags), report.confidence,
+                                      report.review_status, loc.admin, placement))
+    return tuple(outcomes)

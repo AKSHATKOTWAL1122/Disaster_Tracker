@@ -27,6 +27,9 @@ uv run dtrack batch articles/ more.jsonl  # many articles: .txt files, .jsonl fi
 uv run dtrack regeocode                   # try again the places whose lookup failed with an error
 uv run dtrack gazetteer load gadm41_IND_2.json.zip   # official district boundaries (see below)
 uv run dtrack locate                      # give stored reports their district codes and location checks
+uv run dtrack events                      # events that several articles reported, latest and highest figures
+uv run dtrack events show 4               # one event's timeline: every report's figures, date and article
+uv run dtrack merge                       # merge stored reports into events again (after an upgrade or a setting change)
 uv run dtrack review                      # list the reports flagged for a person to check
 uv run dtrack review --accept 4 --reject 7
 uv run dtrack eval                        # score the model and prompt against the gold set
@@ -122,6 +125,37 @@ Precision now comes from what OpenStreetMap found, not from which name matched: 
 boundary is `district`, a town is `local`, a road or river is `landmark`. Roads and rivers matched
 as landmarks also get their line, written to `disaster_landmarks.geojson`.
 
+### One event, many reports
+
+Ten outlets covering one flood are one event, not ten dots. A report joins an existing event when
+another report of it:
+
+- has the same kind of hazard (EM-DAT's disaster type: flood, flash flood and cloudburst are all floods;
+  cyclone and storm are storms), in the same country;
+- is dated at most 3 days apart (`DT_MERGE_DAYS`), both with a full date;
+- is at most 10 km away (`DT_MERGE_KM`), or in the same district (needs the boundaries above).
+
+Reports of one article are never merged: the LLM already lists one event per place. Reports with only
+a month or no date, no point, or only a state-level point keep an event of their own, and so do
+rejected reports and points outside their named district. A missed merge shows a second dot; a wrong
+one would hide an event.
+
+The event shows the **latest** figure (`deaths`, `displaced`, `shelters_damaged`) and the **highest**
+(`deaths_max`, …): tolls are corrected down sometimes, and a later report may count one village only.
+"Latest" goes by the article's publication date, so give it (`--published`, or `published` in a batch
+file); without one, the event's own date is used. `dtrack events show ID` lists every report with its
+figures, date, article and why it was merged.
+
+A person can correct a merge, and automatic merging leaves the reports involved where they are:
+
+```bash
+uv run dtrack events split 27             # take report 27 out of its event
+uv run dtrack events join 19 27           # put report 27 into event 19
+```
+
+After upgrading from an earlier version, or after changing `DT_MERGE_KM` or `DT_MERGE_DAYS`, run
+`dtrack merge` once. `dtrack locate` and `dtrack regeocode` merge again by themselves.
+
 ## Measuring accuracy
 
 `dtrack eval` asks the model about every article in the gold set (`evaluation/gold`), 3 times
@@ -156,8 +190,8 @@ that changed. Use `--dry-run` first to see how many need a new request.
 | Table | One row per | Key columns |
 |---|---|---|
 | `articles` | piece of text received | full `text`, `url`, `fingerprint` (skips duplicates) |
-| `reports` | event *as one article describes it* | its own place names and numbers, `article_id`, `llm_model`, `prompt_version`, `geocode_status`, `admin_source` + `admin1_code` + `admin2_code`, `confidence`, `flags`, `review_status` |
-| `events` | real-world disaster | headline figures, `hazard_code`, `location_id` (one per report for now; spec 005 merges them) |
+| `reports` | event *as one article describes it* | its own place names and numbers, `article_id`, `event_id`, `llm_model`, `prompt_version`, `geocode_status`, `admin_source` + `admin1_code` + `admin2_code`, `confidence`, `flags`, `review_status`, `merge_status` + `merge_note` (how it got its event) |
+| `events` | real-world disaster, merged from its reports | latest figures and highest (`deaths_max`, …), `event_date` to `end_date`, `last_reported_on`, `hazard_code`, `location_id`, `confidence` (the lowest of its reports) |
 | `locations` | OpenStreetMap object, or district placed from the boundaries | `lat`, `lon`, `osm_type` + `osm_id`, `display_name`, `place_rank`, `geometry` (a road's or river's line, WKB); `geocoder` + `admin_code` for a district point |
 | `admin_areas` | district or state from a boundary file | `source`, `level` (1 state, 2 district), `code`, `name`, `parent_code`, `country_code`, `geometry` (WKB) |
 | `hazard_types` | hazard | our code → GLIDE code and EM-DAT classification key |
@@ -183,14 +217,17 @@ The database upgrades itself when a new version of the program needs new tables 
    *Graduated* on `displaced` with size for bigger circles where more people are affected.
 4. Filter out rough points with `"precision" != 'region'`, or unchecked ones with
    `"confidence" = 'high' OR "review_status" = 'accepted'`. Rejected reports are not exported.
+   `report_count` says how many reports an event merges, `article_ids` which articles, and
+   `last_reported` when it was last in the news.
 5. After a new run: right-click the layer › Refresh.
 6. Roads and rivers: add `data/disaster_landmarks.geojson` too. Same properties, drawn as lines.
 7. Districts: with boundaries loaded, `admin2_name` and `admin2_code` are on every point. To
    count events per district, load the boundary file you downloaded as a layer and join on
    `GID_2` (GADM) or `shapeID` (geoBoundaries) = `admin2_code`.
 
-Every feature carries `source_url` and `article_id`, so you can open the article behind any
-dot. The full text is in the `articles` table.
+Every feature carries `source_url` and `article_id` (the article that first reported it) and
+`article_ids` (all of them), so you can open the articles behind any dot. The full text is in the
+`articles` table.
 
 ## Development
 

@@ -177,3 +177,26 @@ def test_a_spec003_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
     assert (event.admin_source, event.admin2_code) == (None, None)
     assert (location.osm_id, location.place_rank, location.address_type, location.admin_code,
             location.geometry) == (101, None, None, None, None)
+
+
+def test_a_spec004_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
+    """S005-7.1: a spec 004 database (revision 0004) is upgraded; rows are kept, with no merge status or range yet."""
+    from disaster_tracker.models import Event
+
+    engine = make_spec001_database(tmp_path / "old.db")
+    with engine.begin() as connection:
+        command.stamp(alembic_config(connection), "0001")
+        command.upgrade(alembic_config(connection), "0004")
+        connection.execute(text("UPDATE reports SET confidence = 'high', flags = '[]', admin2_code = 'IND.4.7_1'"))
+    assert revision(engine) == "0004"
+
+    init_db(engine)
+
+    assert revision(engine) == HEAD and schema_differences(engine) == []
+    with session_factory(engine)() as s:
+        report = s.scalars(select(Report)).one()
+        event = s.scalars(select(Event)).one()
+    assert (report.confidence, report.admin2_code, report.event_id) == ("high", "IND.4.7_1", 1)
+    assert (report.merge_status, report.merge_note) == (None, None)
+    assert (event.end_date, event.deaths_max, event.displaced_max, event.shelters_damaged_max,
+            event.last_reported_on) == (None, None, None, None, None)

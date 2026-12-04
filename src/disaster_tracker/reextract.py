@@ -23,7 +23,8 @@ from disaster_tracker.extract import PROMPT_VERSION, Extractor
 from disaster_tracker.geocode import SearchFn
 from disaster_tracker.llm_calls import OK
 from disaster_tracker.locate import Locator
-from disaster_tracker.models import Article, Event, LLMCall, Report, utcnow
+from disaster_tracker.merge import MergeRules, refresh_events
+from disaster_tracker.models import Article, LLMCall, Report, utcnow
 from disaster_tracker.pipeline import ReportOutcome, locate_all, save_reports
 from disaster_tracker.retry import describe
 from disaster_tracker.schema import DisasterEvent
@@ -114,8 +115,13 @@ class Reextracted:
 
 
 def reextract_article(sessions: sessionmaker[Session], article_id: int, *, extractor: Extractor, search: SearchFn,
-                      now: Callable[[], datetime] = utcnow, locator: Locator | None = None) -> Reextracted:
-    """Replace one article's reports and events with ones from a new answer, in one transaction (S003-7.3)."""
+                      now: Callable[[], datetime] = utcnow, locator: Locator | None = None,
+                      rules: MergeRules | None = None) -> Reextracted:
+    """Replace one article's reports with ones from a new answer, in one transaction (S005-4.6).
+
+    Events that still hold other articles' reports are kept and computed again; the new reports are
+    merged as at ingest.
+    """
     with sessions() as session:
         article = session.get_one(Article, article_id)
         text = article.text
@@ -131,12 +137,9 @@ def reextract_article(sessions: sessionmaker[Session], article_id: int, *, extra
         for r in reports:
             session.delete(r)
         session.flush()
-        for event in session.scalars(select(Event).where(Event.id.in_(events))):
-            if not event.reports:                                 # spec 005: another article's report may share it
-                session.delete(event)
-        session.flush()
+        refresh_events(session, events)                           # emptied: deleted; shared: recomputed
         session.expire(article, ["reports"])
-        outcomes = save_reports(session, article, extraction, located, now())
+        outcomes = save_reports(session, article, extraction, located, now(), rules)
     return Reextracted(article_id, extraction.cached, outcomes, tuple(changes(old, [o.event for o in outcomes])),
                        extraction.warnings + tuple(w for loc in located for w in loc.warnings))
 

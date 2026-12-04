@@ -1,4 +1,5 @@
-"""`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7; spec 004, R1, R7).
+"""`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7; spec 004, R1, R7;
+spec 005, R4–R6).
 
     dtrack ingest [FILE|-] [--url URL] [--title T] [--outlet NAME] [--published YYYY-MM-DD]
     dtrack batch PATH [PATH ...] [--stop-after N]
@@ -9,6 +10,8 @@
     dtrack reextract [--dry-run]
     dtrack gazetteer [list | load FILE [--country CC] [--replace]]
     dtrack locate
+    dtrack merge
+    dtrack events [list | show ID | split REPORT ... | join EVENT REPORT ...]
 
 Exit codes: 0 success (a duplicate counts as success), 1 the LLM or database failed (for a
 batch or reextract: any article not done), 2 bad input or configuration, 130 interrupted.
@@ -54,6 +57,17 @@ from disaster_tracker.gold import DEFAULT_GOLD_DIR, GoldError, load_gold
 from disaster_tracker.hazards import hazard
 from disaster_tracker.llm_calls import LoggedExtractor
 from disaster_tracker.locate import Locator, locate_stored
+from disaster_tracker.merge import (
+    EventView,
+    MergeResult,
+    MergeRules,
+    UnknownIds,
+    event_view,
+    join,
+    merge_all,
+    merged_events,
+    split,
+)
 from disaster_tracker.pipeline import ArticleMeta, EmptyArticleError, IngestResult, ReportOutcome, ingest_article
 from disaster_tracker.reextract import Planned, Reextracted, outdated, reextract_article, run_reextract
 from disaster_tracker.regeocode import regeocode_failed
@@ -120,6 +134,19 @@ def _build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser(
         "locate", help="geocode every stored report again (through the cache) and give it its area codes and checks")
+
+    commands.add_parser("merge", help="merge every stored report into events again (after changing DT_MERGE_KM, "
+                                      "DT_MERGE_DAYS or the boundaries)")
+    events = commands.add_parser("events", help="list merged events, show one's timeline, or split and join by hand")
+    event_commands = events.add_subparsers(dest="events_command")
+    event_commands.add_parser("list", help="events with more than one report (the default)")
+    show = event_commands.add_parser("show", help="an event's values and every report's figures, by date")
+    show.add_argument("event", type=int, metavar="ID")
+    split_cmd = event_commands.add_parser("split", help="take reports out of their events, each into its own")
+    split_cmd.add_argument("reports", type=int, nargs="+", metavar="REPORT")
+    join_cmd = event_commands.add_parser("join", help="put reports into an event")
+    join_cmd.add_argument("event", type=int, metavar="EVENT")
+    join_cmd.add_argument("reports", type=int, nargs="+", metavar="REPORT")
     return parser
 
 
@@ -174,6 +201,11 @@ def _print_outcome(outcome: ReportOutcome) -> None:
     print(f"  confidence: {outcome.confidence}{review}")
     for flag in outcome.flags:
         print(f"    ! {flag.message}")
+    if (placed := outcome.placement) is not None:                 # S005-6.3
+        if placed.status == "merged":
+            print(f"  event: joined #{placed.event_id} (now {placed.reports} reports): {placed.note}")
+        else:
+            print(f"  event: new #{placed.event_id}")
 
 
 def _print_item(done: ItemResult) -> None:
@@ -183,8 +215,10 @@ def _print_item(done: ItemResult) -> None:
         reused = " (stored LLM answer, no request)" if r.cached else ""
         pending = sum(1 for o in r.outcomes if o.review_status == "pending")
         review = f", {pending} to review" if pending else ""
+        joined = sum(1 for o in r.outcomes if o.placement and o.placement.status == "merged")
+        merged = f", {joined} joined existing events" if joined else ""                # S005-6.3
         print(f"{head} saved as article #{r.article_id}, {len(r.outcomes)} event(s), {done.mapped} mapped"
-              f"{reused}{review}")
+              f"{merged}{reused}{review}")
     elif done.status == "duplicate" and r is not None:
         print(f"{head} already processed (article #{r.article_id})")
     elif done.status == "bad_input":
@@ -228,6 +262,10 @@ def _export(settings: Settings, sessions: sessionmaker[Session]) -> int:
     return export_geojson(sessions, settings.geojson_path, settings.landmarks_path)
 
 
+def _rules(settings: Settings) -> MergeRules:
+    return MergeRules(km=settings.merge_km, days=settings.merge_days)
+
+
 def _cached_search(settings: Settings, sessions: sessionmaker[Session], search: SearchFn) -> CachedSearch:
     return CachedSearch(search, sessions, max_age=timedelta(days=settings.geocode_cache_days))
 
@@ -256,6 +294,10 @@ def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
         return _gazetteer(args, sessions)
     if args.command == "locate":
         return _locate(settings, sessions, search, sleep, geometry)
+    if args.command == "merge":
+        return _merge(settings, sessions)
+    if args.command == "events":
+        return _events(args, settings, sessions)
     if args.command == "batch":
         return _batch(args, settings, sessions, extractor, search, sleep, geometry)
     if args.command == "eval":
@@ -284,7 +326,8 @@ def _ingest(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
     meta = ArticleMeta(url=args.url, title=args.title, outlet=args.outlet, published_on=args.published)
     locator = _locator(sessions, cached_search.inner, geometry)
     try:
-        result = ingest_article(sessions, text, extractor=logged, search=cached_search, meta=meta, locator=locator)
+        result = ingest_article(sessions, text, extractor=logged, search=cached_search, meta=meta, locator=locator,
+                                rules=_rules(settings))
     except EmptyArticleError as err:
         print(f"error: {err}", file=sys.stderr)
         return EXIT_USAGE
@@ -327,7 +370,7 @@ def _batch(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[
 
     def ingest(item: BatchItem) -> IngestResult:
         return ingest_article(sessions, item.text or "", extractor=logged, search=cached_search, meta=item.meta,
-                              locator=locator)
+                              locator=locator, rules=_rules(settings))
 
     summary = run_batch(items, ingest, stop_after=args.stop_after, on_item=_print_item, on_warning=_warn)
     count = _export(settings, sessions)
@@ -355,6 +398,8 @@ def _regeocode(settings: Settings, sessions: sessionmaker[Session], search: Sear
     fixed = sum(1 for o in outcomes if o.outcome.status == "matched")
     not_found = sum(1 for o in outcomes if o.outcome.status == "not_found")
     failing = len(outcomes) - fixed - not_found
+    if fixed:
+        _print_merge(_merge_all(settings, sessions), heading="\nMerged again with the new points:")   # S005-4.4
     count = _export(settings, sessions)
     print(f"\n{len(outcomes)} report(s) with a geocoding error: {fixed} fixed, {not_found} not found, "
           f"{failing} still failing. {count} current mapped event(s) in {settings.geojson_path}")
@@ -467,7 +512,8 @@ def _reextract(args: argparse.Namespace, settings: Settings, sessions: sessionma
     locator = _locator(sessions, cached_search.inner, geometry)
 
     def one(article_id: int) -> Reextracted:
-        return reextract_article(sessions, article_id, extractor=logged, search=cached_search, locator=locator)
+        return reextract_article(sessions, article_id, extractor=logged, search=cached_search, locator=locator,
+                                 rules=_rules(settings))
 
     def done(number: int, r: Reextracted) -> None:
         reused = " (stored answer, no request)" if r.cached else ""
@@ -542,12 +588,115 @@ def _locate(settings: Settings, sessions: sessionmaker[Session], search: SearchF
             print(f"report #{r.report_id} ({r.where}): geocoding failed, left as it was: {r.error}")
     changed = sum(r.status == "changed" for r in results)
     failed = sum(r.status == "failed" for r in results)
+    _print_merge(_merge_all(settings, sessions), heading="\nMerged again with the new points:")       # S005-4.4
     count = _export(settings, sessions)
     unchanged = len(results) - changed - failed
     print(f"\n{len(results)} report(s): {changed} changed, {unchanged} unchanged, {failed} failed "
           f"({cached.misses} Nominatim request(s), {cached.hits} answered from the cache). "
           f"{count} current mapped event(s) in {settings.geojson_path}")
     return EXIT_OK if failed == 0 else EXIT_FAILED
+
+
+# ------------------------------------------------------------------------ spec 005 ----
+
+def _merge_all(settings: Settings, sessions: sessionmaker[Session]) -> MergeResult:
+    with sessions.begin() as session:
+        return merge_all(session, _rules(settings))
+
+
+def _print_merge(result: MergeResult, heading: str | None = None) -> None:
+    """S005-4.3: each event whose reports changed, each event removed, and the counts."""
+    if result.changes and heading:
+        print(heading)
+    for change in result.changes:
+        before = ", ".join(map(str, change.before)) or "none"
+        if change.after:
+            print(f"event #{change.event_id}: reports {before} → {', '.join(map(str, change.after))}")
+        else:
+            print(f"event #{change.event_id}: removed (its reports {before} are in other events now)")
+    print(f"{result.reports} report(s) in {result.events} event(s); {result.merged_events} event(s) merge more "
+          f"than one report.")
+
+
+def _merge(settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """S005-4.1–4.3: every stored report merged again, in saved order. No key, no network."""
+    _print_merge(_merge_all(settings, sessions))
+    count = _export(settings, sessions)
+    print(f"{count} current mapped event(s) in {settings.geojson_path}")
+    return EXIT_OK
+
+
+def _figure(latest: int | None, highest: int | None) -> str:
+    if latest is None:
+        return "not reported"
+    return f"{latest:,}" + (f" (highest {highest:,})" if highest is not None and highest != latest else "")
+
+
+def _dates(view: EventView) -> str:
+    if view.first_date and view.last_date and view.first_date != view.last_date:
+        return f"{view.first_date} → {view.last_date}"
+    return view.first_date or "no date"
+
+
+def _print_event_line(view: EventView) -> None:
+    figures = " | ".join(f"{name.replace('_', ' ')} {_figure(*values)}" for name, values in view.figures.items()
+                         if values[0] is not None)
+    print(f"#{view.event_id} {view.hazard} | {view.where} | {_dates(view)} | {len(view.timeline)} reports"
+          + (f" | {figures}" if figures else ""))
+
+
+def _print_event(view: EventView) -> None:
+    """S005-6.2: the values, then one line per report in reported-date order."""
+    current = "" if view.is_current else "  [OLD EVENT - not mapped]"
+    print(f"event #{view.event_id}: {view.hazard} | {view.where} | {_dates(view)}{current}")
+    for name, values in view.figures.items():
+        print(f"  {name.replace('_', ' ')}: {_figure(*values)}")
+    last = view.last_reported_on.isoformat() if view.last_reported_on else "unknown"
+    print(f"  confidence: {view.confidence} | {len(view.timeline)} report(s), last reported {last}")
+    print("\nTimeline (reported date: the article's publication date; * = it has none, so the event's date, "
+          "else the day it was saved):")
+    for t in view.timeline:
+        figures = ", ".join(f"{k.replace('_', ' ')} {v:,}" for k, v in t.figures.items() if v is not None)
+        how = t.merge_status or "new"
+        note = f": {t.merge_note}" if t.merge_note else ""
+        review = f"  [{t.review_status}]" if t.review_status else ""
+        print(f"  {t.reported_on.isoformat()}{'*' if t.estimated else ' '} report #{t.report_id} "
+              f"(article #{t.article_id}{', ' + t.source if t.source else ''}) | {figures or 'no figures'} | "
+              f"{how}{note}{review}")
+
+
+def _events(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """S005-5, 6.1, 6.2: list merged events, show one, or split and join by hand."""
+    if args.events_command == "show":
+        view = event_view(sessions, args.event)
+        if view is None:
+            print(f"error: no event with ID {args.event}", file=sys.stderr)
+            return EXIT_USAGE
+        _print_event(view)
+        return EXIT_OK
+    if args.events_command in ("split", "join"):
+        try:
+            if args.events_command == "split":
+                placed = split(sessions, args.reports)
+                for report_id, event_id in placed.items():
+                    print(f"report #{report_id} is now alone in event #{event_id}.")
+            else:
+                join(sessions, args.event, args.reports)
+                print(f"Report(s) {', '.join(map(str, args.reports))} are now in event #{args.event}.")
+        except UnknownIds as err:
+            print(f"error: {err}", file=sys.stderr)
+            return EXIT_USAGE
+        print("Automatic merging will leave the reports of these events where they are.")
+        count = _export(settings, sessions)
+        print(f"{count} current mapped event(s) in {settings.geojson_path}")
+        return EXIT_OK
+
+    views, total = merged_events(sessions)
+    for view in views:
+        _print_event_line(view)
+    print(f"\n{total} event(s); {len(views)} merge more than one report." + (
+        " See one with `dtrack events show ID`." if views else ""))
+    return EXIT_OK
 
 
 if __name__ == "__main__":

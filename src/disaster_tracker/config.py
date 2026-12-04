@@ -1,4 +1,4 @@
-"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8; spec 004 §12)."""
+"""Settings from environment variables or a .env file (spec 001, R2; spec 002 §8; spec 004 §12; spec 005 §10)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ DEFAULT_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 DEFAULT_USER_AGENT = "disaster-tracker/0.1 (spec-driven learning project)"
 DEFAULT_GEOCODE_CACHE_DAYS = 90
+DEFAULT_MERGE_KM = 10.0        # two reports this close can be one event (spec 005, S005-2.1)
+DEFAULT_MERGE_DAYS = 3         # ... if their dates are at most this many days apart
 LANDMARKS_FILE = "disaster_landmarks.geojson"
 
 
@@ -33,6 +35,8 @@ class Settings:
     nominatim_user_agent: str
     geocode_cache_days: int = DEFAULT_GEOCODE_CACHE_DAYS    # 0 = always ask Nominatim again (S002-5.2)
     landmarks_geojson_path: Path | None = None               # None: next to geojson_path (S004-6.3)
+    merge_km: float = DEFAULT_MERGE_KM                       # S005-2.4
+    merge_days: int = DEFAULT_MERGE_DAYS
 
     @property
     def landmarks_path(self) -> Path:
@@ -80,6 +84,17 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
     if not cache_days_text.isdigit():
         raise ConfigError(f"DT_GEOCODE_CACHE_DAYS={cache_days_text!r} must be a whole number of days, 0 or more.")
 
+    merge_km_text = get("DT_MERGE_KM") or str(DEFAULT_MERGE_KM)
+    try:
+        merge_km = float(merge_km_text)
+    except ValueError:
+        merge_km = float("nan")
+    if not merge_km > 0 or merge_km == float("inf"):
+        raise ConfigError(f"DT_MERGE_KM={merge_km_text!r} must be a distance in kilometres above 0, e.g. 10.")
+    merge_days_text = get("DT_MERGE_DAYS") or str(DEFAULT_MERGE_DAYS)
+    if not merge_days_text.isdigit():
+        raise ConfigError(f"DT_MERGE_DAYS={merge_days_text!r} must be a whole number of days, 0 or more.")
+
     data_dir = Path(get("DT_DATA_DIR") or "data")
     database_url = get("DT_DATABASE_URL") or f"sqlite:///{data_dir / 'disaster_tracker.db'}"
     geojson_path = Path(get("DT_GEOJSON_PATH") or data_dir / "disaster_events.geojson")
@@ -93,4 +108,6 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
         nominatim_user_agent=get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT,
         geocode_cache_days=int(cache_days_text),
         landmarks_geojson_path=Path(landmarks) if (landmarks := get("DT_LANDMARKS_GEOJSON_PATH")) else None,
+        merge_km=merge_km,
+        merge_days=int(merge_days_text),
     )

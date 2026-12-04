@@ -101,7 +101,7 @@ def test_each_report_links_one_article_and_one_event_and_holds_its_figures(sessi
 
 
 def test_each_report_gets_its_own_event_with_copied_values(sessions):
-    """S001-4.3: one new event per report, copying hazard, date, figures, current flag, summary and location."""
+    """S005-1.4, S005-3.6: one article's reports get an event each, with exactly the report's values."""
     ingest_assam(sessions)
     with sessions() as s:
         for report in s.scalars(select(Report)):

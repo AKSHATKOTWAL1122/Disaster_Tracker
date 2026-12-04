@@ -154,7 +154,8 @@ def test_the_summary_the_map_and_the_exit_status(tmp_path, capsys):
     assert run(["batch", str(folder)]) == EXIT_OK
     out = capsys.readouterr().out
     assert "2 article(s): 2 saved (6 event(s), 6 mapped), 0 already processed, 0 failed, 0 not attempted." in out
-    assert len(json.loads(GEOJSON.read_text())["features"]) == 6
+    # Spec 005: the second article reports the same three events, so its reports join the first's events.
+    assert len(json.loads(GEOJSON.read_text())["features"]) == 3
 
     extractor = FakeExtractor(ASSAM_EVENTS)
     assert run(["batch", str(folder)], extractor=extractor) == EXIT_OK          # all duplicates: still success

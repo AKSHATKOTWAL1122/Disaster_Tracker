@@ -196,7 +196,7 @@ can be re-extracted after a change. Every request records the dated model versio
   answer; an article with neither is re-extracted.)
 - **S003-7.2** THE SYSTEM SHALL use a stored answer when there is one (S002-3.1), so finished
   articles cost nothing to re-extract again.
-- **S003-7.3** For each article, in one transaction, THE SYSTEM SHALL replace its reports and their
+- **S003-7.3** *(superseded by S005-4.6)* For each article, in one transaction, THE SYSTEM SHALL replace its reports and their
   events with new ones made from the new answer exactly as ingest makes them (geocoded through the
   cache, checked, linked to their LLM call). The article and the locations are kept, and the old
   answer stays in `llm_calls`. IF anything fails, THEN the article SHALL keep its old reports.

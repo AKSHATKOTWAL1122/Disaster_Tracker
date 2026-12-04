@@ -174,7 +174,7 @@ def test_names_the_gazetteer_lacks_are_flagged_without_lowering_confidence(sessi
 
 
 def test_location_checks_set_confidence_like_the_other_checks(sessions, tmp_path):
-    """S004-3.4: outside_district or outside_state gives low; the unknown flags change nothing; the event agrees."""
+    """S005-3.5: outside_district or outside_state gives low; the unknown flags change nothing."""
     from disaster_tracker.checks import Flag, confidence, needs_review
 
     assert confidence([Flag("outside_district", "district", "")]) == "low"

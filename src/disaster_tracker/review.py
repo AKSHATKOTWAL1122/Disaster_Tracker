@@ -15,6 +15,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, sessionmaker
 
+from disaster_tracker.merge import refresh_events
 from disaster_tracker.models import Report, utcnow
 from disaster_tracker.scoring import name_key
 
@@ -93,3 +94,5 @@ def decide(sessions: sessionmaker[Session], decisions: dict[int, str],
         for report_id, status in decisions.items():
             reports[report_id].review_status = status
             reports[report_id].reviewed_at = timestamp
+        # A rejected report's figures stop counting for its event (S005-4.7).
+        refresh_events(session, {r.event_id for r in reports.values()})

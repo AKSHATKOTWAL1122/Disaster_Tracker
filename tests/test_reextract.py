@@ -74,7 +74,7 @@ def test_a_stored_answer_is_used_so_nothing_is_paid_twice(sessions):
 
 
 def test_reports_and_events_are_replaced_as_ingest_makes_them(sessions):
-    """S003-7.3: new reports (checked, geocoded, linked to their call); article and locations kept; old call kept."""
+    """S005-4.6: new reports (checked, geocoded, linked to their call); article and locations kept; old call kept."""
     article = ingest(sessions, ASSAM_TEXT, OLD).article_id
     with sessions() as s:
         old_call = s.scalars(select(LLMCall)).one().id
@@ -95,7 +95,7 @@ def test_reports_and_events_are_replaced_as_ingest_makes_them(sessions):
 
 
 def test_a_failure_leaves_the_article_as_it_was(sessions, monkeypatch):
-    """S003-7.3: if the LLM or the save fails, the article keeps its old reports and events."""
+    """S005-4.6: if the LLM or the save fails, the article keeps its old reports and events."""
     article = ingest(sessions, ASSAM_TEXT, OLD).article_id
     failing = LoggedExtractor(FailingExtractor(PermissionError("bad key")), sessions, requested_model=NEW,
                               sleep=lambda _s: None)

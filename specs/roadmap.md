@@ -12,7 +12,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 002 | [Reliable & cheap external calls](002-reliable-calls/requirements.md) | Retries with increasing delays for Gemini and Nominatim. Geocode cache table. Extraction cache by article + model + prompt version. Every LLM input and output logged. Batch processing. Re-try of failed geocodes. **Model-change warning:** tell the user when the model that answers differs from the configured one, or from the previous run (constitution rule 6). | 3 (cache lookups), 6 (retry, log, batch, pin model) | 001 | **Done** |
 | 003 | [Accuracy harness](003-accuracy-harness/requirements.md) | Hand-labelled gold set format and scorer (per-field accuracy). Sanity checks: number appears in text, date not in future, totals add up. Per-event confidence. Review queue for low-confidence or very large numbers. Baseline score recorded. Run-to-run consistency per model (same article, N runs), used to choose the model. Record each model's listed dated version (`models.get(name).version`, a free call) with every request: the reply names only the model, so a silent update behind the same name goes unseen (spec 002 design §11). Re-extract stored articles with a new model or prompt version, reusing the LLM log. **Known defect to fix and measure:** `gemini-3.1-flash-lite` gives deaths = 0 for "no deaths have been reported" (live test S001-8.3 fails on it until then). | 4 | 001, 002 | **Done** |
 | 004 | [Location quality](004-location-quality/requirements.md) | Gazetteer of official boundaries (GADM or geoBoundaries, loaded by the user). Every point gets its district and state codes. District names matched by spelling variants, not exact text. Point-outside-district and outside-state checks lower confidence. Precision from the matched OSM object. Districts Nominatim can't find placed from the gazetteer. Roads and rivers stored as lines (a second map layer). `dtrack locate` updates stored reports. | 3 | 002 | **Done** |
-| 005 | Merge duplicate reports into events | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. | 2 | 001, 004 | Planned |
+| 005 | [Merge duplicate reports into events](005-merge-events/requirements.md) | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. `dtrack merge`; a person can split and join. | 2 | 001, 004 | **Done** |
 | 006 | Automatic ingestion | RSS, Google News, GDELT and ReliefWeb fetchers. Article text extraction. URL check before fetching. Language detection; local-language articles (Hindi, Bengali, Hebrew…) extracted directly. Runs on a schedule. | 1 | 002, 003, 005 | Planned |
 | 007 | PostgreSQL + PostGIS | Same data model on PostGIS, geometry columns, QGIS live connection (no more GeoJSON refresh), spatial queries ("events within 50 km of this river"), data migration from SQLite. | 5 | 001–005 | Planned |
 | 008 | Dashboard & summaries | Web map for people who don't use QGIS (Streamlit + Folium). Daily and weekly summary reports from the database. | 7 | 005 | Planned |
@@ -37,6 +37,15 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 
 - Extend the LLM hazard list (cold wave for Delhi, glacial lake outburst flood, riverine vs
   coastal flood, mudslide, avalanche). Waits for spec 003 so the change can be measured.
+- *(from 005)* A merge gold set: pairs of articles labelled "same event" or "different events", scored
+  like the figures. Spec 005's verification used 5 synthetic follow-up articles by hand (tasks.md).
+- *(from 005)* Merge reports dated only by month ("landslides near Joshimath in August"), or undated
+  ones by their article's date. Needs the merge gold set first.
+- *(from 005)* A limit on how long an event can last: daily reports of a monsoon flood chain into one
+  event. Wait for real data from spec 006.
+- *(from 005)* Distance to a river's or road's line instead of its point; undoing a person's split or join.
+- *(from 005)* SQLite gives a new event the highest deleted event ID again, so an ID in an old note or
+  QGIS selection can later name another event. PostgreSQL (spec 007) never reuses IDs.
 - *(from 004)* Census of India 2011 / LGD district codes. Neither GADM nor geoBoundaries carries
   them (spec 004 design §2). Needs a crosswalk or a boundary file that has them.
 - *(from 004)* Clip a river's line to the event's district. A Brahmaputra relation is the whole

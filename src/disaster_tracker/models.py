@@ -1,5 +1,5 @@
 """Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache. Spec 003: checks, review.
-Spec 004: admin_areas, codes, ranks and line geometry).
+Spec 004: admin_areas, codes, ranks and line geometry. Spec 005: merge status, the event's range and highest figures).
 
 articles 1─* reports *─1 events, and reports/events *─1 locations.
 A report is one event as one article describes it, so every number traces to one article.
@@ -128,15 +128,25 @@ class PlaceAndFigures:
 
 
 class Event(PlaceAndFigures, AdminCodes, Base):
-    """The real-world disaster. One per report until spec 005 adds merging."""
+    """The real-world disaster: one or more reports of it, merged (spec 005).
+
+    Every value is computed from its reports (merge.refresh, S005-3): deaths, displaced and
+    shelters_damaged hold the latest stated figure, *_max the highest.
+    """
 
     __tablename__ = "events"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     hazard_code: Mapped[str] = mapped_column(ForeignKey("hazard_types.code"))
     location_id: Mapped[int | None] = mapped_column(ForeignKey("locations.id"))
-    # Headline confidence: its report's until spec 005 merges reports. NULL = not checked (S003-6.1).
+    # The lowest confidence of its counted reports. NULL = none was checked (S005-3.5).
     confidence: Mapped[str | None] = mapped_column(String(6))
+    # Spec 005. NULL on events saved before it, until `dtrack merge` (S005-7.1).
+    end_date: Mapped[str | None] = mapped_column(String(10))          # latest date; event_date is the earliest
+    deaths_max: Mapped[int | None] = mapped_column()                  # highest stated (S005-3.2)
+    displaced_max: Mapped[int | None] = mapped_column()
+    shelters_damaged_max: Mapped[int | None] = mapped_column()
+    last_reported_on: Mapped[date | None] = mapped_column(Date)       # latest article date of its reports
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -174,6 +184,10 @@ class Report(PlaceAndFigures, AdminCodes, Base):
     flags: Mapped[list | None] = mapped_column(JSON)                 # [{"check", "field", "message"}]
     review_status: Mapped[str | None] = mapped_column(String(10))    # pending / accepted / rejected
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # How the report got its event (S005-1.3). NULL = saved before spec 005, read as "new".
+    merge_status: Mapped[str | None] = mapped_column(String(10))     # new / merged / manual
+    merge_note: Mapped[str | None] = mapped_column(Text)             # why, for a person
 
     article: Mapped[Article] = relationship(back_populates="reports")
     event: Mapped[Event] = relationship(back_populates="reports")

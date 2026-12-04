@@ -98,7 +98,7 @@ that later specs can extend.
 - **S001-4.2** WHEN a report is saved, THE SYSTEM SHALL link it to exactly one article and
   one event. The figures (deaths, displaced, shelters damaged) are stored on the report, as the
   article stated them.
-- **S001-4.3** WHEN a report is saved, THE SYSTEM SHALL create a new event for it, copying the
+- **S001-4.3** *(superseded by S005-1.1)* WHEN a report is saved, THE SYSTEM SHALL create a new event for it, copying the
   report's hazard, date, figures, current-event flag, summary and location. (Spec 005 will
   replace this one-to-one rule with merging.)
 - **S001-4.4** WHEN two reports geocode to the same OpenStreetMap object (same `osm_type` and

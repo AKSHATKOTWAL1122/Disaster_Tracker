@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from disaster_tracker.checks import Flag, confidence, needs_review
 from disaster_tracker.gazetteer import Area, Gazetteer, place_key
 from disaster_tracker.geocode import GeocodeMatch, GeocodeOutcome, GeometryFn, Place, SearchFn, geocode_event
+from disaster_tracker.merge import refresh
 from disaster_tracker.models import Event, Location, Report
 from disaster_tracker.retry import describe
 
@@ -246,14 +247,13 @@ def admin_columns(admin: AdminPlace | None) -> dict[str, str | None]:
                 admin2_code=admin.admin2_code if admin else None)
 
 
-def apply_located(session: Session, report: Report, located: Located, *,
-                  event_location: Literal["follow", "fill"] = "follow") -> None:
-    """Save a new location on a stored report and its event (S004-7.1, 7.2; S002-6.2).
+def apply_located(session: Session, report: Report, located: Located) -> None:
+    """Save a new location on a stored report, and compute its event again (S004-7.1, 7.2; S005-4.5).
 
     Figure and date flags stay; location flags are replaced; confidence is recomputed. A reviewer's
     accept or reject stays. A report never checked (saved before spec 003) gets no flags: `dtrack
-    reextract` checks it. `event_location`: "follow" gives a one-report event the report's location;
-    "fill" (regeocode) only fills an empty one.
+    reextract` checks it. The event's values come from all of its reports (S005-3), so an event
+    with only this report gets its location, codes and confidence.
     """
     geo = located.geocode
     report.geocode_status = geo.status
@@ -273,17 +273,10 @@ def apply_located(session: Session, report: Report, located: Located, *,
         if report.review_status not in REVIEWED:
             report.review_status = "pending" if needs_review(flags) else None
 
+    session.flush()
     event = session.get_one(Event, report.event_id)
-    if event_location == "follow" and [r.id for r in event.reports] == [report.id]:
-        event.location = report.location
-        event.confidence = report.confidence
-        for name, value in admin_columns(located.admin).items():
-            setattr(event, name, value)
-    elif event.location_id is None and report.location is not None:
-        event.location = report.location
-        if event.admin_source is None:
-            for name, value in admin_columns(located.admin).items():
-                setattr(event, name, value)
+    session.expire(event, ["reports"])
+    refresh(event)
 
 
 # ------------------------------------------------------------- `dtrack locate` ----

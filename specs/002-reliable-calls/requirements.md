@@ -134,7 +134,7 @@ articles can be processed in one command, and a failure partway through costs no
 - **S002-6.1** WHEN the user runs `dtrack regeocode`, THE SYSTEM SHALL geocode again every report
   whose `geocode_status` is `error`, and no other report. It SHALL NOT call the LLM or need an
   API key.
-- **S002-6.2** WHEN a retried report now matches, THE SYSTEM SHALL store the match as ingest
+- **S002-6.2** *(superseded by S005-4.5)* WHEN a retried report now matches, THE SYSTEM SHALL store the match as ingest
   does (status, precision, query, shared location), clear the error, and give the report's event
   that location if the event has none.
 - **S002-6.3** THE SYSTEM SHALL save each report in its own transaction. A report that fails again

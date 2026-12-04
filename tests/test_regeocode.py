@@ -49,7 +49,7 @@ def test_regeocode_needs_no_api_key_and_makes_no_llm_call(capsys):
 
 
 def test_a_fixed_report_is_stored_like_at_ingest_and_its_event_gets_the_point(sessions):
-    """S002-6.2: status, precision, query and location are set, the error is cleared, and the event,
+    """S005-4.5: status, precision, query and location are set, the error is cleared, and the event,
     which had no location, gets this one."""
     ingest_with_haflong_failing(sessions)
     before = report(sessions, "Haflong")
@@ -65,7 +65,7 @@ def test_a_fixed_report_is_stored_like_at_ingest_and_its_event_gets_the_point(se
 
 
 def test_a_fixed_report_reuses_a_known_location(sessions):
-    """S002-6.2: a match on an OSM object already stored links to that locations row, as at ingest."""
+    """S005-4.5: a match on an OSM object already stored links to that locations row, as at ingest."""
     ingest_with_haflong_failing(sessions)
     dhemaji = report(sessions, "Dhemaji")
     same_object_as_dhemaji = {"Haflong": [hit(27.48, 94.58, osm_id=101)]}
@@ -75,20 +75,26 @@ def test_a_fixed_report_reuses_a_known_location(sessions):
         assert len(s.scalars(select(Location)).all()) == 1
 
 
-def test_a_fixed_report_never_overwrites_an_event_location(sessions):
-    """S002-6.2: an event that already has a location keeps it; only the report gets the new match."""
+def test_a_fixed_report_can_give_its_event_a_better_point(sessions):
+    """S005-4.5: the event's point is chosen again from all its reports: a fixed local match beats a district one."""
+    from disaster_tracker.merge import join
+
+    ingest_article(sessions, "District-level report.", extractor=FakeExtractor([ASSAM_EVENTS[0].model_copy(
+        update={"place": None, "date": "2025-06-20"})]), search=FakeSearch({"Dhemaji": [hit(27.5, 94.6, osm_id=900)]}))
     ingest_with_haflong_failing(sessions)
-    dhemaji = report(sessions, "Dhemaji")
-    haflong = report(sessions, "Haflong")
-    with sessions.begin() as s:                  # as if spec 005 had already given this event a location
-        s.get_one(Event, haflong.event_id).location_id = dhemaji.location_id
-
-    regeocode_failed(sessions, FakeSearch(ASSAM_HITS))           # Haflong matches its own OSM node, 103
-
-    after = report(sessions, "Haflong")
-    assert after.location.osm_id == 103
     with sessions() as s:
-        assert s.get_one(Event, haflong.event_id).location_id == dhemaji.location_id
+        district = s.scalars(select(Report).where(Report.place.is_(None))).one()
+        assert district.geocode_precision == "district"
+    haflong = report(sessions, "Haflong")
+    join(sessions, district.event_id, [haflong.id])               # a person says they are one event
+    with sessions() as s:
+        assert s.get_one(Event, district.event_id).location.osm_id == 900
+
+    regeocode_failed(sessions, FakeSearch(ASSAM_HITS))           # Haflong now matches its own node, local
+
+    with sessions() as s:
+        event = s.get_one(Event, district.event_id)
+        assert (event.location.osm_id, event.place) == (103, "Haflong")
 
 
 def test_each_report_is_saved_on_its_own(sessions):

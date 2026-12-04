@@ -126,7 +126,7 @@ rivers are stored as lines and drawn on a second map layer. Stored reports can b
   not have, THEN THE SYSTEM SHALL flag `district_unknown` or `state_unknown`. These flags SHALL NOT
   lower confidence or send the report to review: a missing name may be a district newer than the
   boundary file.
-- **S004-3.4** WHEN a report is saved, THE SYSTEM SHALL give it a confidence: `low` with a
+- **S004-3.4** *(superseded by S005-3.5)* WHEN a report is saved, THE SYSTEM SHALL give it a confidence: `low` with a
   `not_in_text`, `future_date`, `bad_date`, `outside_district` or `outside_state` flag; otherwise
   `medium` with a `zero_figure` or `total_of_others` flag; otherwise `high`. Its event SHALL get
   the same confidence. Reports saved before spec 003 have no confidence ("not checked").
