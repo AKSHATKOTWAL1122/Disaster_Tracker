@@ -2,7 +2,7 @@
 
 `LoggedExtractor` wraps any Extractor (normally GeminiExtractor):
 
-    1. stored `ok` answer for (fingerprint, requested model, prompt version)?  -> reuse it, no request
+    1. stored `ok` answer for (fingerprint, publication date, requested model, prompt version)?  -> reuse it
     2. otherwise ask, up to 4 attempts. Each request gets its own llm_calls row, saved at once,
        outside the article's transaction, so it survives if the article is never saved.
     3. after a successful request, warn if the model that answered isn't the one asked for, or
@@ -11,6 +11,8 @@
 Spec 003: each row also records the listed version of the model that answered (looked up once
 per model name per run), and a version change behind the same model name is warned about.
 `request()` asks without looking for a stored answer; `dtrack eval` uses it for repeated runs.
+
+Spec 010: the publication date sent is part of the key, and `input_text` is the exact message sent.
 """
 
 from __future__ import annotations
@@ -18,19 +20,28 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from disaster_tracker.articles import fingerprint
-from disaster_tracker.extract import PROMPT_VERSION, Extraction, ExtractionError, Extractor
+from disaster_tracker.extract import PROMPT_VERSION, Extraction, ExtractionError, Extractor, request_text
 from disaster_tracker.models import LLMCall, as_utc, utcnow
 from disaster_tracker.retry import LLM_RETRY, RetryPolicy, call_with_retry, describe, is_transient_llm_error
 from disaster_tracker.schema import DisasterEvent
 
 OK, ERROR, INVALID = "ok", "error", "invalid"
+
+
+def same_date(published_on: date | None) -> Any:
+    """The condition "sent with this publication date": NULL matches only NULL (S010-1.3).
+
+    Written per case, not with IS NOT DISTINCT FROM, so it is plain SQL in SQLite and PostgreSQL (rule 12).
+    (SQLAlchemy would also turn `== None` into IS NULL; `is_` says so where it is read.)
+    """
+    return LLMCall.published_on.is_(None) if published_on is None else LLMCall.published_on == published_on
 
 
 class LoggedExtractor:
@@ -61,26 +72,27 @@ class LoggedExtractor:
         self._pending_warnings: list[str] = []
         self.requests_made = 0            # llm_calls rows written by this object, retries included
 
-    def extract(self, text: str) -> Extraction:
-        """A stored answer if there is one (S002-3.1), otherwise a new request."""
-        if (stored := self._stored_answer(fingerprint(text))) is not None:
+    def extract(self, text: str, published_on: date | None = None) -> Extraction:
+        """A stored answer if there is one (S002-3.1, S010-1.3), otherwise a new request."""
+        if (stored := self._stored_answer(fingerprint(text), published_on)) is not None:
             return stored
-        return self.request(text)
+        return self.request(text, published_on)
 
-    def request(self, text: str) -> Extraction:
+    def request(self, text: str, published_on: date | None = None) -> Extraction:
         """Ask the LLM, with retries, logging every request. Never uses a stored answer."""
         fp = fingerprint(text)
+        sent = request_text(text, published_on)
 
         def attempt(number: int) -> Extraction:
             started, t0 = self._now(), self._clock()
             try:
-                result = self.inner.extract(text)
+                result = self.inner.extract(text, published_on=published_on)
             except Exception as err:
                 served = getattr(err, "model", None)
-                self._log(fp, text, number, started, t0, error=err, version=self._version(served))
+                self._log(fp, sent, published_on, number, started, t0, error=err, version=self._version(served))
                 raise
             result = replace(result, model_version=self._version(result.model))
-            return replace(result, llm_call_id=self._log(fp, text, number, started, t0, result=result,
+            return replace(result, llm_call_id=self._log(fp, sent, published_on, number, started, t0, result=result,
                                                          version=result.model_version))
 
         result = call_with_retry(attempt, policy=self._retry, is_transient=is_transient_llm_error, sleep=self._sleep)
@@ -108,12 +120,13 @@ class LoggedExtractor:
 
     # ------------------------------------------------------------------ stored answers ----
 
-    def _stored_answer(self, fp: str) -> Extraction | None:
-        """The newest `ok` answer for this text, model asked for and prompt version (S002-3.1–3.3)."""
+    def _stored_answer(self, fp: str, published_on: date | None) -> Extraction | None:
+        """The newest `ok` answer for this text, date, model asked for and prompt version (S002-3.1–3.3, S010-1.3)."""
         with self._sessions() as session:
             row = session.scalars(
                 select(LLMCall)
-                .where(LLMCall.article_fingerprint == fp, LLMCall.requested_model == self.requested_model,
+                .where(LLMCall.article_fingerprint == fp, same_date(published_on),
+                       LLMCall.requested_model == self.requested_model,
                        LLMCall.prompt_version == PROMPT_VERSION, LLMCall.status == OK)
                 .order_by(LLMCall.id.desc())
                 .limit(1)
@@ -132,7 +145,7 @@ class LoggedExtractor:
 
     # --------------------------------------------------------------------------- the log ----
 
-    def _log(self, fp: str, text: str, attempt: int, started: datetime, t0: float, *,
+    def _log(self, fp: str, sent: str, published_on: date | None, attempt: int, started: datetime, t0: float, *,
              result: Extraction | None = None, error: BaseException | None = None,
              version: str | None = None) -> int:
         """Save one llm_calls row in its own transaction and return its ID (S002-2.1, 2.2)."""
@@ -150,7 +163,8 @@ class LoggedExtractor:
             prompt_version=result.prompt_version if result is not None else PROMPT_VERSION,
             attempt=attempt,
             status=status,
-            input_text=text,
+            input_text=sent,                          # the exact message, date line included (S010-1.3)
+            published_on=published_on,
             raw_output=raw,
             events=[e.model_dump() for e in result.events] if result is not None else None,
             error=describe(error) if error is not None else None,

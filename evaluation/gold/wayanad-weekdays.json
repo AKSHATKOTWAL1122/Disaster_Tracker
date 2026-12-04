@@ -1,0 +1,16 @@
+{
+  "source": "synthetic",
+  "note": "No dateline and no year: 'on Wednesday night', 'on Thursday' and 'this morning' count from the publication date (Friday 2026-07-31). Prompt 006.3 was never told it (spec 010). 'Forty families' is not a count of people.",
+  "published": "2026-07-31",
+  "covers": ["relative-date", "multi-event", "null-not-zero"],
+  "events": [
+    {"label": "Meppadi", "event_type": "landslide", "place": "Meppadi", "district": "Wayanad", "state": "Kerala",
+     "country_code": "in", "date": "2026-07-29", "deaths": 2, "displaced": null, "shelters_damaged": null,
+     "is_current_event": true},
+    {"label": "Nilambur", "event_type": "flood", "place": "Nilambur", "district": "Malappuram", "state": "Kerala",
+     "country_code": "in", "date": "2026-07-30", "deaths": null, "displaced": 250, "is_current_event": true},
+    {"label": "Panamaram", "event_type": "flood", "place": "Panamaram", "district": "Wayanad", "state": "Kerala",
+     "country_code": "in", "date": "2026-07-31", "deaths": null, "displaced": 80, "shelters_damaged": null,
+     "is_current_event": true}
+  ]
+}

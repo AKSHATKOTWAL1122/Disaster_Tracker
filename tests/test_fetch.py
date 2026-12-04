@@ -318,7 +318,7 @@ def test_at_most_n_articles_go_to_the_llm_and_the_rest_wait(sessions):
 def test_a_stored_llm_answer_doesnt_count_towards_the_limit(sessions):
     """S006-7.2: only articles that cost a request count."""
     class Cached(FakeExtractor):
-        def extract(self, text):
+        def extract(self, text, published_on=None):
             self.calls.append(text)
             return Extraction(events=[], model=self.model, cached=True)
 

@@ -12,7 +12,7 @@ articles go in a private gold set under `data/` (git-ignored): `dtrack eval --go
 
 Each article is two files with the same name:
 
-- `NAME.txt`: the article, exactly as the LLM gets it.
+- `NAME.txt`: the article, exactly as the LLM gets it after the date line.
 - `NAME.json`: the labels.
 
 ```json
@@ -34,7 +34,8 @@ Each article is two files with the same name:
 - A list means "any of these is right". `null` means "not reported" and only matches `null`.
 - Place names are compared ignoring case, punctuation and spacing. An answer that contains the
   gold name as whole words is right: `Dhemaji district` for `Dhemaji`.
-- `published` is used by the date checks, not sent to the LLM.
+- `published` is sent to the LLM on a line before the text (spec 010), as `dtrack fetch` sends a page's
+  date, and the date checks use it. Articles tagged `relative-date` have no dateline and need it.
 - Unknown keys are refused, so a typo can't quietly stop a field being scored.
 
 Changing any text or label changes the gold set's fingerprint. The test suite then asks for a new

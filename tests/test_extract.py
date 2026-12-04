@@ -130,8 +130,15 @@ SPEC_003_DESCRIPTIONS = {
     # Spec 006 §9: the deaths rule holds in every language (the Hindi and Hebrew false zeros).
     "deaths": "Number of PEOPLE killed. None if not reported. 'No deaths have been reported' or 'no deaths were "
               "reported' is not a number: None. This holds in every language: wherever the article says that no "
-              "deaths or casualties have been reported or are known so far, the value is None. 0 only if the "
+              "deaths or casualties have been reported or are known so far, the value is None. A sentence that "
+              # Spec 010 §4: a Hebrew "no casualties were reported" still became 0 next to a rescue.
+              "no casualties or injuries were reported is about the reports, not a count: None, even when "
+              "everyone named in the article is safe. 0 only if the "
               "article says as a fact that nobody died",
+    # Spec 010 §4: relative dates count from the publication date sent before the article.
+    "date": "Date the event happened as YYYY-MM-DD. Use YYYY-MM if only month is known. None if unknown. 'Today', "
+            "'yesterday', 'last night', weekdays and dates without a year count from the publication date given "
+            "before the article. Never guess a year",
     "shelters_damaged": "Number of houses, tents, shelters or buildings damaged or destroyed. None if not reported, "
                         "including 'no damage was reported'. 0 only if the article says as a fact that nothing was "
                         "damaged",
@@ -139,8 +146,9 @@ SPEC_003_DESCRIPTIONS = {
 
 
 def test_the_prompt_is_the_legacy_prompt_plus_the_measured_spec_003_and_006_changes():
-    """Design D4 (spec 001), revisited in spec 003 §12 and spec 006 §9: the legacy prompt plus exactly the measured
-    changes. S006-6.2: names in Latin script and the summary in English, whatever the article's language."""
+    """Design D4 (spec 001), revisited in spec 003 §12, spec 006 §9 and spec 010 §4: the legacy prompt plus exactly
+    the measured changes. S006-6.2: names in Latin script and the summary in English, whatever the article's
+    language. S010-2.1: relative dates from the publication date, never a guessed year."""
     legacy = _legacy_namespace()
     assert "\n".join([legacy["SYSTEM_PROMPT"], *SPEC_003_RULES, *SPEC_006_RULES]) == SYSTEM_PROMPT
 

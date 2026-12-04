@@ -53,7 +53,7 @@ class Scripted:
         self.outcomes = list(outcomes)
         self.calls: list[str] = []
 
-    def extract(self, text):
+    def extract(self, text, published_on=None):
         self.calls.append(text)
         outcome = self.outcomes.pop(0) if len(self.outcomes) > 1 else self.outcomes[0]
         if isinstance(outcome, BaseException):

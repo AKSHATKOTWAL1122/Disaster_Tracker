@@ -199,8 +199,8 @@ class Report(PlaceAndFigures, AdminCodes, Base):
 class LLMCall(Base):
     """One request to the LLM, retries included, saved as soon as it ends (S002-2.1, 2.2).
 
-    An `ok` row is also the stored answer for (fingerprint, requested model, prompt version),
-    so the same text is never paid for twice (S002-3.1).
+    An `ok` row is also the stored answer for (fingerprint, publication date, requested model, prompt
+    version), so the same request is never paid for twice (S002-3.1, S010-1.3).
     """
 
     __tablename__ = "llm_calls"
@@ -218,7 +218,9 @@ class LLMCall(Base):
     prompt_version: Mapped[str] = mapped_column(String(20))
     attempt: Mapped[int] = mapped_column()
     status: Mapped[str] = mapped_column(String(10))               # ok / error / invalid
-    input_text: Mapped[str] = mapped_column(Text)
+    input_text: Mapped[str] = mapped_column(Text)                 # the message sent (S010-1.3)
+    # The article's publication date, sent on a line before its text; NULL if none was (S010-1.1).
+    published_on: Mapped[date | None] = mapped_column(Date)
     raw_output: Mapped[dict | None] = mapped_column(JSON)
     events: Mapped[list | None] = mapped_column(JSON)
     error: Mapped[str | None] = mapped_column(Text)

@@ -5,14 +5,23 @@ import io
 import pytest
 from sqlalchemy import func, select
 
-from conftest import ASSAM_EVENTS, ASSAM_HITS, ASSAM_TEXT, FailingExtractor, FakeExtractor, FakeSearch, make_event
+from conftest import (
+    ASSAM_EVENTS,
+    ASSAM_HITS,
+    ASSAM_PUBLISHED,
+    ASSAM_TEXT,
+    FailingExtractor,
+    FakeExtractor,
+    FakeSearch,
+    make_event,
+)
 from disaster_tracker.cli import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, main
 from disaster_tracker.config import load_settings
 from disaster_tracker.db import init_db, make_engine, session_factory
 from disaster_tracker.extract import PROMPT_VERSION
 from disaster_tracker.llm_calls import LoggedExtractor
 from disaster_tracker.models import Article, Event, LLMCall, Location, Report
-from disaster_tracker.pipeline import ingest_article
+from disaster_tracker.pipeline import ArticleMeta, ingest_article
 from disaster_tracker.reextract import outdated, reextract_article
 
 OLD, NEW = "model-old", "model-new"
@@ -26,7 +35,8 @@ def logged(sessions, model, events, served=None):
 
 
 def ingest(sessions, text, model, events=ZERO):
-    return ingest_article(sessions, text, extractor=logged(sessions, model, events), search=FakeSearch(ASSAM_HITS))
+    return ingest_article(sessions, text, extractor=logged(sessions, model, events), search=FakeSearch(ASSAM_HITS),
+                          meta=ArticleMeta(published_on=ASSAM_PUBLISHED))
 
 
 def count(sessions, table):
@@ -66,7 +76,7 @@ def test_a_stored_answer_is_used_so_nothing_is_paid_twice(sessions):
     """S003-7.2: an answer already logged for the configured model and prompt is reused: no request."""
     article = ingest(sessions, ASSAM_TEXT, OLD).article_id
     new = logged(sessions, NEW, FIXED)
-    new.extract(ASSAM_TEXT)                                   # e.g. answered during `dtrack eval`
+    new.extract(ASSAM_TEXT, ASSAM_PUBLISHED)    # e.g. answered during `dtrack eval`, with the same date
     calls_before = len(new.inner.calls)
     result = reextract_article(sessions, article, extractor=new, search=FakeSearch(ASSAM_HITS))
     assert result.cached and len(new.inner.calls) == calls_before
@@ -163,10 +173,10 @@ def test_control_c_keeps_finished_articles(monkeypatch, capsys):
     cli_ingest(monkeypatch, "Floods in Morigaon.", OLD)
 
     class InterruptSecond(FakeExtractor):
-        def extract(self, text):
+        def extract(self, text, published_on=None):
             if len(self.calls) == 1:
                 raise KeyboardInterrupt
-            return super().extract(text)
+            return super().extract(text, published_on)
 
     code = main(["reextract"], extractor=InterruptSecond(FIXED, model=NEW), search=FakeSearch(ASSAM_HITS),
                 settings=settings(NEW))

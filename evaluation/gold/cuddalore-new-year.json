@@ -1,0 +1,14 @@
+{
+  "source": "synthetic",
+  "note": "No dateline: published Saturday 2027-01-02, so '29 December' is 2026-12-29, the previous year, and 'New Year's Day' is 2027-01-01 (spec 010).",
+  "published": "2027-01-02",
+  "covers": ["relative-date", "multi-event", "null-not-zero"],
+  "events": [
+    {"label": "Cuddalore", "event_type": "flood", "place": ["Cuddalore", null], "district": "Cuddalore",
+     "state": "Tamil Nadu", "country_code": "in", "date": "2026-12-29", "deaths": null, "displaced": 3400,
+     "shelters_damaged": null, "is_current_event": true},
+    {"label": "Kurinjipadi", "event_type": "flood", "place": "Kurinjipadi", "district": "Cuddalore",
+     "state": "Tamil Nadu", "country_code": "in", "date": "2027-01-01", "deaths": 1, "displaced": null,
+     "shelters_damaged": null, "is_current_event": true}
+  ]
+}

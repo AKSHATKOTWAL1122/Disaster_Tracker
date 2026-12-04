@@ -115,10 +115,12 @@ the line to add with `crontab -e`. The output goes to `data/fetch.log`. Only one
 a second one exits at once, changing nothing. Make the interval at least 15 minutes; with the
 free Gemini tier, `--max-articles` keeps a day's runs within the daily quota.
 
-**Known problem, to fix next:** Gemini is not told the article's publication date, so an event the
-article dates only as "today" or "on Friday" can get the wrong year (the first real fetch dated 5 of 7
-articles in 2023–2025). Check the dates of fetched events, and wait for the fix before relying on a
-schedule.
+**Dates.** A news page rarely writes its own date in the text: it says "today", "last night" or "on
+Friday". So Gemini gets the article's publication date on a line before the text (`Published: Friday,
+2026-12-04`), and dates those words from it. `dtrack fetch` takes the date from the feed (in the
+publisher's own time zone) or the page; for `ingest` and `batch`, give it with `--published` or
+`published`. Without one, Gemini gets the text alone and may guess a year, and the date check below
+catches the guesses it can.
 
 ### Failures, retries and warnings
 
@@ -143,6 +145,7 @@ flag for a person to look at:
 |---|---|---|
 | number not in the text | a figure that appears nowhere in the article, in digits or words ("1.2 lakh", "eleven") | low |
 | date | a date that can't be read, or is after the article's date | low |
+| old date | an event marked current but dated more than 30 days before the article (a guessed year?) | low |
 | zero | a figure of 0: "no deaths reported" means not reported (empty), not zero | medium |
 | total of others | a figure equal to the sum of other events' figures in the same article | medium |
 | large figure | ≥ 100 deaths, ≥ 100,000 displaced or ≥ 10,000 shelters | (needs review) |
@@ -260,7 +263,7 @@ that changed. Use `--dry-run` first to see how many need a new request.
 | `locations` | OpenStreetMap object, or district placed from the boundaries | `lat`, `lon`, `osm_type` + `osm_id`, `display_name`, `place_rank`, `geometry` (a road's or river's line, WKB); `geocoder` + `admin_code` for a district point |
 | `admin_areas` | district or state from a boundary file | `source`, `level` (1 state, 2 district), `code`, `name`, `parent_code`, `country_code`, `geometry` (WKB) |
 | `hazard_types` | hazard | our code → GLIDE code and EM-DAT classification key |
-| `llm_calls` | request sent to Gemini (retries included) | `input_text`, `raw_output`, `requested_model`, `served_model`, `model_version`, `status`, tokens; each report's `llm_call_id` points here |
+| `llm_calls` | request sent to Gemini (retries included) | `input_text` (the message sent), `published_on` (the date sent with it), `raw_output`, `requested_model`, `served_model`, `model_version`, `status`, tokens; each report's `llm_call_id` points here |
 | `geocode_cache` | question asked of Nominatim | the whole answer (`hits`) and when it was fetched |
 | `feed_items` | page a source listed | `url`, `source`, `status` (see above), `detail` (why), `language`, `attempts`, `article_id` |
 | `source_runs` | time a source was listed | `source`, `status` (ok, failed, skipped), `items`, `new_items`, `error` |

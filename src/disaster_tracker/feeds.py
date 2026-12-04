@@ -10,6 +10,7 @@ with their own terms, so each has its own client, rate limit and retries, like N
 
 from __future__ import annotations
 
+import email.utils
 import io
 import json
 import time
@@ -59,8 +60,30 @@ def _clean(value: Any) -> str | None:
 
 # --------------------------------------------------------------------------- RSS ----
 
+def entry_date(entry: Any) -> date | None:
+    """An entry's publication date in the publisher's own time zone (S010-4.1; spec 010 design §6).
+
+    feedparser's `published_parsed` is in UTC: an Indian article of 01:30 IST on the 5th would be dated the
+    4th, and its "today" with it. So the raw string is read first, at its own offset.
+    """
+    for key in ("published", "updated"):
+        raw = (entry.get(key) or "").strip()
+        if not raw:
+            continue
+        try:
+            return email.utils.parsedate_to_datetime(raw).date()    # RFC 822 (RSS); "-0000": as written
+        except (TypeError, ValueError, IndexError):
+            pass
+        try:
+            return datetime.fromisoformat(raw).date()                # ISO 8601 (Atom), at its own offset
+        except ValueError:
+            pass
+    stamp = entry.get("published_parsed") or entry.get("updated_parsed")    # another format: feedparser's UTC
+    return date(stamp.tm_year, stamp.tm_mon, stamp.tm_mday) if stamp else None
+
+
 def list_rss(source: RssSource, fetcher: PoliteFetcher) -> list[FeedItem]:
-    """The feed's entries: link, title, date (UTC), and the feed's title as the outlet."""
+    """The feed's entries: link, title, date (the publisher's), and the feed's title as the outlet."""
     import feedparser
 
     page = fetcher.get(source.url, kind="feed")
@@ -73,9 +96,7 @@ def list_rss(source: RssSource, fetcher: PoliteFetcher) -> list[FeedItem]:
         link = (entry.get("link") or "").strip()
         if not link:
             continue
-        stamp = entry.get("published_parsed") or entry.get("updated_parsed")
-        published = date(stamp.tm_year, stamp.tm_mon, stamp.tm_mday) if stamp else None
-        items.append(FeedItem(link, _clean(entry.get("title")), outlet, published))
+        items.append(FeedItem(link, _clean(entry.get("title")), outlet, entry_date(entry)))
     return items
 
 

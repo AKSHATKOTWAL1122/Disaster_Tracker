@@ -1,0 +1,13 @@
+{
+  "source": "synthetic",
+  "note": "Hindi, no dateline: published Thursday 2026-09-10. 'मंगलवार देर रात' (late on Tuesday night) is 2026-09-08, or the 9th after midnight; 'आज सुबह' (this morning) is 2026-09-10 (spec 010). 'दो लोगों' is 2 in words.",
+  "published": "2026-09-10",
+  "covers": ["relative-date", "local-language", "multi-event", "number-words"],
+  "events": [
+    {"label": "Karnailganj", "event_type": "flood", "place": ["Karnailganj", "Colonelganj", null], "district": "Gonda",
+     "state": "Uttar Pradesh", "country_code": "in", "date": ["2026-09-08", "2026-09-09"], "deaths": null,
+     "displaced": 6000, "is_current_event": true},
+    {"label": "Mahsi", "event_type": "flood", "place": "Mahsi", "district": "Bahraich", "state": "Uttar Pradesh",
+     "country_code": "in", "date": "2026-09-10", "deaths": 2, "displaced": null, "is_current_event": true}
+  ]
+}

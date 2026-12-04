@@ -64,10 +64,12 @@ def test_the_guard_reads_real_score_files():
 EARLIER_SCORE = SCORES / "2026-12-05_prompt-003.1.json"     # prompt 003.1 on spec 006's 17 gold articles
 
 
-def field_accuracy(model: dict) -> dict[str, float]:
-    """Accuracy per field, from a score file's cells."""
+def field_accuracy(model: dict, articles: set[str] | None = None) -> dict[str, float]:
+    """Accuracy per field, from a score file's cells: over all its articles, or only these."""
     totals: dict[str, list[int]] = {}
     for cell in model["cells"]:
+        if articles is not None and cell["article"] not in articles:
+            continue
         right_runs = totals.setdefault(cell["field"], [0, 0])
         right_runs[0] += cell["correct"]
         right_runs[1] += cell["runs"]
@@ -76,10 +78,12 @@ def field_accuracy(model: dict) -> dict[str, float]:
 
 def test_the_local_language_fix_is_measured_and_costs_no_field_anything():
     """S006-6.6: the shipped prompt's score has no deaths false zero, the Hindi null is right in every run, and no
-    field is less accurate than with prompt 003.1 on the same gold set."""
+    field is less accurate than with prompt 003.1 on the same gold set: spec 006's 17 articles, compared on
+    those even after later specs add more (the current prompt keeps the fix)."""
     record = json.loads(EARLIER_SCORE.read_text(encoding="utf-8"))
     earlier = entry(record, DEFAULT_MODEL)
-    assert record["prompt_version"] == "003.1" and record["gold"]["fingerprint"] == GOLD.fingerprint
+    articles = {c["article"] for c in earlier["cells"]}                 # the article with no event has no cell
+    assert record["prompt_version"] == "003.1" and record["gold"]["articles"] == 17 and len(articles) == 16
     assert earlier["figures"]["deaths"]["false_zero"] > 0          # the defect was there, measured
     scores = current_scores()
     assert scores, "no recorded score for the current prompt (see S003-8.1)"
@@ -89,5 +93,30 @@ def test_the_local_language_fix_is_measured_and_costs_no_field_anything():
         sitamarhi = next(c for c in score["cells"] if (c["article"], c["event"], c["field"]) ==
                          ("hi-bihar-flood", "Sitamarhi", "deaths"))
         assert sitamarhi["correct"] == sitamarhi["runs"], sitamarhi["got"]
-        after = field_accuracy(score)
+        after = field_accuracy(score, articles)
+        assert {f: (before[f], after.get(f)) for f in before if after.get(f, 0) < before[f]} == {}
+
+
+DATES_BASELINE = SCORES / "2026-12-05_prompt-006.3_gold-21.json"     # prompt 006.3 on spec 010's gold set
+
+
+def test_relative_dates_are_right_and_cost_no_field_anything():
+    """S010-2.3: the shipped prompt's score has every date of the relative-date gold articles right in every run,
+    no deaths false zero, and no field less accurate than prompt 006.3's on the same gold set."""
+    record = json.loads(DATES_BASELINE.read_text(encoding="utf-8"))
+    earlier = entry(record, DEFAULT_MODEL)
+    articles = {c["article"] for c in earlier["cells"]}
+    relative = {a.name for a in GOLD.articles if "relative-date" in a.covers}
+    assert record["prompt_version"] == "006.3" and relative and relative <= articles
+    assert any(c["correct"] < c["runs"] for c in earlier["cells"]
+               if c["article"] in relative and c["field"] == "date")              # the defect was there, measured
+    scores = current_scores()
+    assert scores, "no recorded score for the current prompt (see S003-8.1)"
+    before = field_accuracy(earlier)
+    for score in scores:
+        dates = [c for c in score["cells"] if c["article"] in relative and c["field"] == "date"]
+        assert dates and all(c["correct"] == c["runs"] for c in dates), [
+            (c["article"], c["event"], c["got"]) for c in dates if c["correct"] < c["runs"]]
+        assert score["figures"]["deaths"]["false_zero"] == 0
+        after = field_accuracy(score, articles)
         assert {f: (before[f], after.get(f)) for f in before if after.get(f, 0) < before[f]} == {}

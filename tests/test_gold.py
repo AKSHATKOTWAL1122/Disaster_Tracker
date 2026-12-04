@@ -119,8 +119,8 @@ def test_the_gold_set_has_local_language_articles_each_with_a_null_deaths_case()
     from disaster_tracker.language import detect
 
     gold = load_gold(Path(__file__).resolve().parents[1] / "evaluation" / "gold")
-    local = {detect(a.text): a for a in gold.articles if "local-language" in a.covers}
-    assert set(local) == {"hi", "bn", "as", "he"}
-    for language, article in local.items():
-        assert article.source == "synthetic" and "null-not-zero" in article.covers, language
-        assert any(e.expected.get("deaths") == (None,) for e in article.events), language
+    local = [a for a in gold.articles if "local-language" in a.covers]
+    assert {detect(a.text) for a in local} == {"hi", "bn", "as", "he"}
+    for language in ("hi", "bn", "as", "he"):
+        assert any(a.source == "synthetic" and "null-not-zero" in a.covers and detect(a.text) == language
+                   and any(e.expected.get("deaths") == (None,) for e in a.events) for a in local), language

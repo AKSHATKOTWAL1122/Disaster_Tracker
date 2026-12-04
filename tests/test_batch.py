@@ -22,7 +22,7 @@ class PickyExtractor(FakeExtractor):
         super().__init__(events, **kwargs)
         self.failures = failures
 
-    def extract(self, text: str) -> Extraction:
+    def extract(self, text: str, published_on=None) -> Extraction:
         self.calls.append(text)
         for marker, error in self.failures.items():
             if marker in text:
@@ -172,7 +172,7 @@ def test_control_c_keeps_what_was_saved_and_a_rerun_finishes_for_free(tmp_path, 
                        {"text": "Third article, Dhemaji again."})
 
     class PlaceFromText(FakeExtractor):
-        def extract(self, text):
+        def extract(self, text, published_on=None):
             self.calls.append(text)
             place = "Haflong" if "Haflong" in text else "Dhemaji"
             return Extraction(events=[make_event(place=place, district=None, state=None)], model=self.model)

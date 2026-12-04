@@ -23,7 +23,7 @@ class ScriptedExtractor:
         self.outcomes = list(outcomes)
         self.calls: list[str] = []
 
-    def extract(self, text: str) -> Extraction:
+    def extract(self, text: str, published_on=None) -> Extraction:
         self.calls.append(text)
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, BaseException):

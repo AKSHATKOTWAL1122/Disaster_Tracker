@@ -14,6 +14,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 004 | [Location quality](004-location-quality/requirements.md) | Gazetteer of official boundaries (GADM or geoBoundaries, loaded by the user). Every point gets its district and state codes. District names matched by spelling variants, not exact text. Point-outside-district and outside-state checks lower confidence. Precision from the matched OSM object. Districts Nominatim can't find placed from the gazetteer. Roads and rivers stored as lines (a second map layer). `dtrack locate` updates stored reports. | 3 | 002 | **Done** |
 | 005 | [Merge duplicate reports into events](005-merge-events/requirements.md) | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. `dtrack merge`; a person can split and join. | 2 | 001, 004 | **Done** |
 | 006 | [Automatic ingestion](006-automatic-ingestion/requirements.md) | RSS, GDELT and ReliefWeb fetchers (Google News dropped: its robots.txt forbids its feeds). robots.txt and a delay per site. Article text extraction. URL check before fetching. Hazard-word filter before the LLM. Language detection; local-language articles (Hindi, Bengali, Assamese, Hebrew) extracted directly, names in Latin script. Figure checks read their digits and number words. Runs on a schedule (launchd, cron). | 1 | 002, 003, 005 | **Done** |
+| 010 | [Event dates from the publication date](010-event-dates/requirements.md) | The publication date goes to the LLM on a line before the article, so "today" and "on Friday" are dated from it; stored answers keyed by it too. Feed dates in the publisher's time zone. A current event dated over 30 days before its article is flagged. Gold articles with no dateline, measured. Numbered 010 because 007–009 were already named; built before them. | 4 | 002, 003, 006 | **Done** |
 | 007 | PostgreSQL + PostGIS | Same data model on PostGIS, geometry columns, QGIS live connection (no more GeoJSON refresh), spatial queries ("events within 50 km of this river"), data migration from SQLite. | 5 | 001–005 | Planned |
 | 008 | Dashboard & summaries | Web map for people who don't use QGIS (Streamlit + Folium). Daily and weekly summary reports from the database. | 7 | 005 | Planned |
 | 009 | Alerts | Watch rules ("new flood with > 1,000 displaced in a district I watch") sent by email, Slack or Telegram. | 7 | 005, 006 | Planned |
@@ -30,16 +31,17 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   on badly geocoded points would join unrelated events.
 - **005 before 006**: without merging, automatic fetching turns one flood covered by ten
   outlets into ten dots.
+- **010 right after 006**: spec 006's first real fetch dated most events in the wrong year, because the
+  LLM never saw the publication date. Automatic fetching makes that the common case, so it came first.
 - **007 after the model settles**: moving the database once is cheaper than migrating
   PostGIS through five rounds of schema changes.
 
 ## Ideas parked for later specs
 
-- *(from 006, fix first)* **Known defect: event dates on real pages.** The LLM never sees the article's
-  publication date, so "today" and "on Friday" get a guessed year: 5 of 7 dated articles in spec 006's
-  first real fetch were dated 2023–2025 instead of 2026-12 (tasks.md, Verification). Give the LLM the
-  publication date (a prompt and cache-key change, measured), and flag a current event dated long before
-  its article. Before running `dtrack schedule` for real.
+- *(from 006 and 010)* **The same rain, two hazard types.** Two Hebrew stories of one storm's rain gave
+  `flood` and `storm` reports for the same towns, so they don't merge (spec 005 merges within a hazard
+  family). Their dates agree since spec 010 (its design §8). Either a clearer hazard description,
+  measured, or merging `storm` with `flood` when the storm report is about rain. Needs the merge gold set.
 - *(from 006)* Near-duplicate articles: wire copies of one story with a different first line are two
   articles and two LLM requests. Their reports merge into one event (spec 005), so the map is right; only
   the cost is doubled.
@@ -82,6 +84,8 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   "flood, Lucknow" report (high confidence, mapped) out of an "Also Read: Rajnath takes stock of
   flood-hit areas in Lucknow" line inside an Aero India story. trafilatura keeps such link lines in the
   main text; sites write them in every language ("यह भी पढ़ें", "আরও পড়ুন").
+  *(010)* It flips with unrelated wording: re-extracted with prompt 010.2, that Lucknow line went from not
+  current (006.3) back to current, undated, so no date check sees it (spec 010 design §8).
 
 ## Who it's for
 

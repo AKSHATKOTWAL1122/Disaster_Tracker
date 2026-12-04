@@ -200,3 +200,33 @@ def test_gdelt_lists_articles_with_their_urls():
             pytest.skip("GDELT answered 429 three times: busy")
         raise
     assert items and all(i.url.startswith("http") for i in items)
+
+
+# ------------------------------------------------------------------ spec 010 ----
+
+@pytest.mark.live
+def test_real_gemini_dates_relative_expressions_from_the_publication_date(tmp_path, live_settings):
+    """S010-1.1, S010-1.3, S010-2.1: through the real library, "on Monday" and "today" in an article published on
+    Wednesday 2026-03-11 are dated in that week, and the logged row records the date and the message sent."""
+    from datetime import date
+
+    from sqlalchemy import select
+
+    from disaster_tracker.extract import request_text
+    from disaster_tracker.llm_calls import LoggedExtractor
+    from disaster_tracker.models import LLMCall
+
+    engine = make_engine(f"sqlite:///{tmp_path / 'live.db'}")
+    init_db(engine)
+    sessions = session_factory(engine)
+    extractor = LoggedExtractor(GeminiExtractor(live_settings.llm_model, live_settings.google_api_key), sessions,
+                                requested_model=live_settings.llm_model)
+    text = ("A landslide on Monday blocked the road to Munsiyari in Pithoragarh district, Uttarakhand, and three "
+            "people were killed. Today, rain flooded parts of Dharchula and 120 people were moved to a school.")
+    published = date(2026, 3, 11)
+    result = extractor.extract(text, published)
+    dates = {e.place: e.date for e in result.events}
+    assert dates.get("Munsiyari") == "2026-03-09" and dates.get("Dharchula") == "2026-03-11", dates
+    with sessions() as s:
+        (call,) = s.scalars(select(LLMCall)).all()
+    assert (call.published_on, call.input_text) == (published, request_text(text, published))

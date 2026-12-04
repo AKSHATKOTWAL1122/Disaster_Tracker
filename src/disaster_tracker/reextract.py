@@ -21,7 +21,7 @@ from disaster_tracker.articles import fingerprint
 from disaster_tracker.checks import label
 from disaster_tracker.extract import PROMPT_VERSION, Extractor
 from disaster_tracker.geocode import SearchFn
-from disaster_tracker.llm_calls import OK
+from disaster_tracker.llm_calls import OK, same_date
 from disaster_tracker.locate import Locator
 from disaster_tracker.merge import MergeRules, refresh_events
 from disaster_tracker.models import Article, LLMCall, Report, utcnow
@@ -58,9 +58,10 @@ def _keys(session: Session, article: Article) -> set[tuple[str, str]] | None:
     return {(newest.requested_model, newest.prompt_version)} if newest else None
 
 
-def _has_stored_answer(session: Session, text: str, model: str) -> bool:
+def _has_stored_answer(session: Session, article: Article, model: str) -> bool:
     return session.scalar(
-        select(LLMCall.id).where(LLMCall.article_fingerprint == fingerprint(text), LLMCall.requested_model == model,
+        select(LLMCall.id).where(LLMCall.article_fingerprint == fingerprint(article.text),
+                                 same_date(article.published_on), LLMCall.requested_model == model,
                                  LLMCall.prompt_version == PROMPT_VERSION, LLMCall.status == OK).limit(1)
     ) is not None
 
@@ -76,7 +77,7 @@ def outdated(sessions: sessionmaker[Session], model: str) -> tuple[list[Planned]
                 continue
             was = ("no record of the model or prompt" if keys is None
                    else "; ".join(f"{m}, prompt {p}" for m, p in sorted(keys)))
-            planned.append(Planned(article.id, was, _has_stored_answer(session, article.text, model)))
+            planned.append(Planned(article.id, was, _has_stored_answer(session, article, model)))
     return planned, up_to_date
 
 
@@ -124,10 +125,11 @@ def reextract_article(sessions: sessionmaker[Session], article_id: int, *, extra
     """
     with sessions() as session:
         article = session.get_one(Article, article_id)
-        text = article.text
+        text, published_on = article.text, article.published_on
         old = [report_as_event(r) for r in article.reports]
 
-    extraction = extractor.extract(text)                          # stored answer if there is one (S003-7.2)
+    # A stored answer if there is one (S003-7.2); the article's publication date goes with it (S010-5.1).
+    extraction = extractor.extract(text, published_on=published_on)
     located = locate_all(extraction.events, search, locator)      # outside the transaction, as at ingest (S004-7.4)
 
     with sessions.begin() as session:

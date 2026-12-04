@@ -224,3 +224,26 @@ def test_a_spec005_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
         assert s.scalars(select(FeedItem)).all() == [] and s.scalars(select(SourceRun)).all() == []
     assert (article.text, article.language) == ("Floods in Dhemaji", None)
     assert (report.merge_status, report.confidence, report.deaths) == ("new", "high", None)
+
+
+def test_a_spec006_database_is_upgraded_in_place_and_keeps_its_rows(tmp_path):
+    """S010-5.2: a spec 006 database (revision 0006) is upgraded; llm_calls rows are kept, published_on empty."""
+    from disaster_tracker.models import LLMCall
+
+    engine = make_spec001_database(tmp_path / "old.db")
+    with engine.begin() as connection:
+        command.stamp(alembic_config(connection), "0001")
+        command.upgrade(alembic_config(connection), "0006")
+        connection.execute(text(
+            "INSERT INTO llm_calls (id, article_fingerprint, requested_model, served_model, prompt_version, attempt, "
+            "status, input_text, duration_ms, started_at) VALUES (7, 'fp1', 'gemini-3.1-flash-lite', "
+            "'gemini-3.1-flash-lite', '006.3', 1, 'ok', 'Floods in Dhemaji', 900, '2026-12-05 10:00:00')"))
+    assert revision(engine) == "0006"
+
+    init_db(engine)
+
+    assert revision(engine) == HEAD and schema_differences(engine) == []
+    with session_factory(engine)() as s:
+        call = s.scalars(select(LLMCall)).one()
+        assert s.scalars(select(Article)).one().text == "Floods in Dhemaji"
+    assert (call.id, call.input_text, call.prompt_version, call.published_on) == (7, "Floods in Dhemaji", "006.3", None)

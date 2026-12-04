@@ -10,6 +10,7 @@ from sqlalchemy import select
 from conftest import (
     ASSAM_EVENTS,
     ASSAM_HITS,
+    ASSAM_PUBLISHED,
     ASSAM_TEXT,
     FakeExtractor,
     FakeGeometry,
@@ -23,7 +24,7 @@ from disaster_tracker.gazetteer import Gazetteer
 from disaster_tracker.geocache import CachedSearch
 from disaster_tracker.locate import Locator, locate_stored
 from disaster_tracker.models import Event, Location, Report
-from disaster_tracker.pipeline import ingest_article
+from disaster_tracker.pipeline import ArticleMeta, ingest_article
 from disaster_tracker.reextract import reextract_article
 from disaster_tracker.regeocode import regeocode_failed
 
@@ -43,7 +44,8 @@ def locator(sessions, geometry=None) -> Locator:
 
 def ingest(sessions, events, hits, *, geometry=None, text=TEXT, gazetteer=True):
     return ingest_article(sessions, text, extractor=FakeExtractor(events), search=FakeSearch(hits),
-                          locator=locator(sessions, geometry) if gazetteer else None)
+                          locator=locator(sessions, geometry) if gazetteer else None,
+                          meta=ArticleMeta(published_on=ASSAM_PUBLISHED))
 
 
 def reports(sessions) -> list[Report]:
@@ -428,7 +430,8 @@ def test_reextract_and_regeocode_locate_as_ingest_does(sessions, tmp_path):
     """S004-7.4: re-extracted reports and a report fixed by regeocode get codes and location checks."""
     load_assam_gazetteer(sessions, tmp_path)
     result = ingest_article(sessions, TEXT, extractor=FakeExtractor(ASSAM_EVENTS),
-                            search=FakeSearch(ASSAM_HITS, fail_on={"Haflong"}), locator=locator(sessions))
+                            search=FakeSearch(ASSAM_HITS, fail_on={"Haflong"}), locator=locator(sessions),
+                            meta=ArticleMeta(published_on=ASSAM_PUBLISHED))
     haflong = reports(sessions)[2]
     assert (haflong.geocode_status, haflong.admin2_code) == ("error", None)
 

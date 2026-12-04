@@ -7,6 +7,7 @@ import os
 import socket
 import time
 import urllib.error
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -59,15 +60,17 @@ def offline_and_keyless(request, monkeypatch, tmp_path):
 # ---------------------------------------------------------------- fakes ----
 
 class FakeExtractor:
-    """Returns canned events and records every text it was asked about."""
+    """Returns canned events and records every text it was asked about, and the publication date sent."""
 
     def __init__(self, events: list[DisasterEvent], model: str = "fake-gemini-001"):
         self.events = events
         self.model = model
         self.calls: list[str] = []
+        self.dates: list[date | None] = []
 
-    def extract(self, text: str) -> Extraction:
+    def extract(self, text: str, published_on: date | None = None) -> Extraction:
         self.calls.append(text)
+        self.dates.append(published_on)
         return Extraction(events=list(self.events), model=self.model)
 
 
@@ -76,7 +79,7 @@ class FailingExtractor:
         self.error = error or TimeoutError("Gemini did not answer")
         self.calls: list[str] = []
 
-    def extract(self, text: str) -> Extraction:
+    def extract(self, text: str, published_on: date | None = None) -> Extraction:
         self.calls.append(text)
         raise self.error
 
@@ -145,6 +148,10 @@ def make_event(**overrides: Any) -> DisasterEvent:
     fields.update(overrides)
     return DisasterEvent(**fields)
 
+
+# The Assam sample's events are of July 2025. Tests that ingest them and aren't about dates pass this as
+# the publication date, so the old-date check (spec 010) has nothing to say about them.
+ASSAM_PUBLISHED = date(2025, 7, 5)
 
 # What a correct extraction of the Assam sample looks like (from the legacy script's notes).
 ASSAM_EVENTS = [

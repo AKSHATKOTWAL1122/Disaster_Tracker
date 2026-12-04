@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from disaster_tracker.articles import fingerprint
 from disaster_tracker.extract import PROMPT_VERSION, ExtractionError, prompt_fingerprint
 from disaster_tracker.gold import GoldSet
-from disaster_tracker.llm_calls import INVALID, OK, LoggedExtractor
+from disaster_tracker.llm_calls import INVALID, OK, LoggedExtractor, same_date
 from disaster_tracker.models import LLMCall, utcnow
 from disaster_tracker.schema import DisasterEvent
 from disaster_tracker.scoring import AnswerScore, score_answer, summarize
@@ -50,12 +50,15 @@ class Answer:
     output_tokens: int | None
 
 
-def logged_answers(sessions: sessionmaker[Session], text: str, model: str, limit: int) -> list[Answer]:
-    """Up to `limit` answers already in the log for this text, model asked for and prompt: oldest first."""
+def logged_answers(sessions: sessionmaker[Session], text: str, model: str, limit: int,
+                   published_on: date | None = None) -> list[Answer]:
+    """Up to `limit` answers already in the log for this text, publication date, model asked for and prompt:
+    oldest first (S003-4.2, S010-1.3)."""
     with sessions() as session:
         rows = session.scalars(
             select(LLMCall)
-            .where(LLMCall.article_fingerprint == fingerprint(text), LLMCall.requested_model == model,
+            .where(LLMCall.article_fingerprint == fingerprint(text), same_date(published_on),
+                   LLMCall.requested_model == model,
                    LLMCall.prompt_version == PROMPT_VERSION, LLMCall.status.in_((OK, INVALID)))
             .order_by(LLMCall.id)
             .limit(limit)
@@ -66,7 +69,8 @@ def logged_answers(sessions: sessionmaker[Session], text: str, model: str, limit
 
 def plan(sessions: sessionmaker[Session], gold: GoldSet, models: list[str], runs: int) -> dict[str, int]:
     """{model: answers still to request}. Nothing is sent."""
-    return {m: sum(runs - len(logged_answers(sessions, a.text, m, runs)) for a in gold.articles) for m in models}
+    return {m: sum(runs - len(logged_answers(sessions, a.text, m, runs, a.published)) for a in gold.articles)
+            for m in models}
 
 
 @dataclass
@@ -89,17 +93,17 @@ def collect(sessions: sessionmaker[Session], gold: GoldSet, model: str, runs: in
     reused = 0
     warnings: list[str] = []
     for article in gold.articles:
-        stored = logged_answers(sessions, article.text, model, runs)
+        stored = logged_answers(sessions, article.text, model, runs, article.published)
         reused += len(stored)
         for _ in range(runs - len(stored)):
             if extractor is None:
                 raise RuntimeError(f"{model}: answers are missing and no extractor was given")
             try:
-                result = extractor.request(article.text)
+                result = extractor.request(article.text, article.published)     # the date goes too (S010-1.1)
                 warnings.extend(w for w in result.warnings if w not in warnings)
             except ExtractionError:
                 pass                       # its `invalid` row is the answer
-        answers[article.name] = logged_answers(sessions, article.text, model, runs)
+        answers[article.name] = logged_answers(sessions, article.text, model, runs, article.published)
     if extractor is not None:
         warnings.extend(w for w in extractor.take_warnings() if w not in warnings)
     return Collected(model, answers, reused, extractor.requests_made if extractor else 0, warnings)

@@ -384,3 +384,25 @@ GDELT: floods and landslides, India (gdelt) "(flood OR landslide OR cloudburst) 
 | D12 | Newest first, 30 articles to the LLM per run by default | Fresh news matters most on a live map; the cap bounds what an unexpected burst can cost |
 | D13 | Every listed URL recorded, with its outcome | Rule 7 extended to downloads: a page is fetched once. A person can see why each page was skipped |
 | D14 | The headline goes into the article text | It often holds the toll; the text saved is the text sent (rule 1) |
+
+## 15. Amendments
+
+Factual corrections made after this spec was Done. No acceptance criterion changed. See
+[specs/README.md](../README.md#correcting-a-finished-spec).
+
+### A1 (2026-12-05): feed dates are the publisher's, not UTC
+
+**What was wrong.** §5 took an RSS or Atom entry's date from feedparser's `published_parsed`, and §1 notes
+that feedparser gives dates as UTC. A page's date is local, as §7 says for the one-day margin. An Indian
+article published at 01:30 IST on 5 December is 20:00 UTC on 4 December, so its `published_on` was the
+4th. Nothing read the date closely enough to notice until spec 010 sent it to the LLM: "today" in that
+article would have been dated the 4th.
+
+**Evidence.** `feedparser` 6 converts `Fri, 05 Dec 2026 01:30:00 +0530` to `time.struct_time(2026, 12, 4,
+20, 0, ...)`. The offset is lost.
+
+**Correction (spec 010, S010-4.1; spec 010 design §6).** `feeds.entry_date` reads the raw `published` (else
+`updated`) string: RFC 822 with `email.utils.parsedate_to_datetime`, ISO 8601 with
+`datetime.fromisoformat`, and keeps the date at its own offset. A date with `-0000` or `GMT` is taken as
+written. Any other format falls back to `published_parsed`, as before. GDELT's `seendate` stays UTC: it
+is when GDELT saw the page, not the publisher's date (spec 010, out of scope).

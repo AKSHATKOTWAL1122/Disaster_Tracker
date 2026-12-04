@@ -3,6 +3,9 @@
 The pipeline depends only on the `Extractor` protocol. Tests use a fake extractor; the
 real one is `GeminiExtractor`. The CLI wraps it in llm_calls.LoggedExtractor, which adds
 stored answers, retries and the request log (spec 002).
+
+Spec 010: an article's publication date goes with it, on a line before the text (`request_text`), so
+"today", "on Friday" and "29 December" can be dated. The text itself is sent unchanged.
 """
 
 from __future__ import annotations
@@ -10,14 +13,15 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Protocol
 
 from disaster_tracker.schema import DisasterEvent, EventList
 
 # Bump PROMPT_VERSION whenever SYSTEM_PROMPT or schema.py changes, then update
 # PROMPT_FINGERPRINT. tests/test_extract.py fails until both are done (S001-2.5).
-PROMPT_VERSION = "006.3"
-PROMPT_FINGERPRINT = "4ee952ead57231c8"
+PROMPT_VERSION = "010.2"
+PROMPT_FINGERPRINT = "f2f7bde4ad417c88"
 
 # System message -> rules that apply to the whole article, not to one field.
 # Copied unchanged from the legacy script (decision D4).
@@ -35,9 +39,23 @@ Rules:
 - Whatever the language of the article, write every name (landmark, place, district, state, country) in Latin script, spelled as on OpenStreetMap or in English, and the summary in English."""
 
 
+# Before the article text when its publication date is known (spec 010, S010-1.1). The weekday comes
+# from this list, not strftime, which follows the machine's language.
+DATE_LINE = "Published: {weekday}, {date}"
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def request_text(text: str, published_on: date | None) -> str:
+    """What the LLM is sent: the date line and a blank line, then the article unchanged (S010-1.1, 1.2)."""
+    if published_on is None:
+        return text
+    line = DATE_LINE.format(weekday=WEEKDAYS[published_on.weekday()], date=published_on.isoformat())
+    return f"{line}\n\n{text}"
+
+
 def prompt_fingerprint() -> str:
-    """Short SHA-256 of everything the LLM is told: the system prompt plus the output schema."""
-    payload = SYSTEM_PROMPT + "\n" + json.dumps(EventList.model_json_schema(), sort_keys=True)
+    """Short SHA-256 of everything the LLM is told: system prompt, output schema and date line (S010-1.4)."""
+    payload = SYSTEM_PROMPT + "\n" + json.dumps(EventList.model_json_schema(), sort_keys=True) + "\n" + DATE_LINE
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
 
@@ -81,7 +99,7 @@ class Extractor(Protocol):
     record the listed version of the model that answered (spec 003, S003-1.1). Fakes need not.
     """
 
-    def extract(self, text: str) -> Extraction: ...
+    def extract(self, text: str, published_on: date | None = None) -> Extraction: ...
 
 
 # The library's own retries happen inside Google's SDK, where we can't log them, and they
@@ -114,8 +132,8 @@ class GeminiExtractor:
             runnable = self.llm.with_structured_output(EventList, include_raw=True)
         self._runnable = runnable
 
-    def extract(self, text: str) -> Extraction:
-        out = self._runnable.invoke([("system", SYSTEM_PROMPT), ("human", text)])
+    def extract(self, text: str, published_on: date | None = None) -> Extraction:
+        out = self._runnable.invoke([("system", SYSTEM_PROMPT), ("human", request_text(text, published_on))])
         raw = raw_reply(out.get("raw"))
         metadata = (raw or {}).get("response_metadata") or {}
         model = metadata.get("model_name") or self.model

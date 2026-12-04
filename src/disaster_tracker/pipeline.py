@@ -116,7 +116,7 @@ def ingest_article(
     if (existing := _find_by_fingerprint(sessions, fp)) is not None:
         return IngestResult(article_id=existing, duplicate=True)
 
-    extraction = extractor.extract(text)
+    extraction = extractor.extract(text, published_on=meta.published_on)       # the date goes too (S010-1.1)
     # Geocode before opening the transaction. At 1 request/second this takes seconds, and
     # SQLite would block other writers for all of that time.
     located = locate_all(extraction.events, search, locator)

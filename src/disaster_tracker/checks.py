@@ -10,6 +10,7 @@ or removes a value; it only adds a flag for a person to look at (constitution ru
 
 from __future__ import annotations
 
+import calendar
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -27,6 +28,7 @@ SEVERITY: dict[str, Confidence | None] = {
     "not_in_text": "low",
     "bad_date": "low",
     "future_date": "low",
+    "old_date": "low",              # a current event dated long before its article: a guessed year? (S010-3.1)
     "zero_figure": "medium",
     "total_of_others": "medium",
     "large_figure": None,
@@ -42,6 +44,9 @@ LARGE = {"deaths": 100, "displaced": 100_000, "shelters_damaged": 10_000}
 
 # Subsets of more events than this aren't tried one by one; only their full sum is (design §4).
 MAX_SUBSET_EVENTS = 12
+# "Current" means "happening now or in the last few weeks" (the is_current_event description). A current
+# event dated more than this many days before its article contradicts itself (S010-3.1; spec 010 design §5).
+MAX_CURRENT_AGE = 30
 
 
 class Checkable(Protocol):
@@ -53,6 +58,7 @@ class Checkable(Protocol):
     deaths: int | None
     displaced: int | None
     shelters_damaged: int | None
+    is_current_event: bool
 
 
 @dataclass(frozen=True)
@@ -245,6 +251,12 @@ def _date_flags(e: Checkable, reference: date) -> list[Flag]:
         return [Flag("future_date", "date",
                      f"date {e.date} is after {reference.isoformat()}, when the article was published or saved. "
                      "A forecast, or a wrong year?")]
+    # A month-only date counts from the month's last day: "landslides in August" may run to the 31st.
+    latest = date(year, month, day) if day else date(year, month, calendar.monthrange(year, month)[1])
+    if e.is_current_event and (reference - latest).days > MAX_CURRENT_AGE:
+        return [Flag("old_date", "date",
+                     f"date {e.date} is {(reference - latest).days} days before {reference.isoformat()}, when the "
+                     "article was published or saved, but the event is marked current. A wrong year?")]
     return []
 
 

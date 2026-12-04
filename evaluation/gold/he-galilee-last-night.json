@@ -1,0 +1,54 @@
+{
+  "source": "synthetic",
+  "note": "Hebrew, no dateline: published Friday 2026-11-20. 'אמש' (last night) is 2026-11-19, or the 20th if the article came out after midnight; 'היום' (today) is 2026-11-20 (spec 010). 'על נפגעים לא דווח' (no casualties reported) is null.",
+  "published": "2026-11-20",
+  "covers": [
+    "relative-date",
+    "local-language",
+    "null-not-zero"
+  ],
+  "events": [
+    {
+      "label": "Nahal Amud",
+      "event_type": [
+        "flash_flood",
+        "flood"
+      ],
+      "landmark": [
+        "Nahal Amud",
+        "Amud Stream",
+        "Amud",
+        null
+      ],
+      "place": [
+        "Nahal Amud",
+        "Amud",
+        null
+      ],
+      "country_code": "il",
+      "date": [
+        "2026-11-19",
+        "2026-11-20"
+      ],
+      "is_current_event": true
+    },
+    {
+      "label": "Safed",
+      "event_type": [
+        "flood",
+        "flash_flood"
+      ],
+      "place": [
+        "Safed",
+        "Tzfat",
+        "Zefat",
+        "Tsfat"
+      ],
+      "country_code": "il",
+      "date": "2026-11-20",
+      "deaths": null,
+      "displaced": 30,
+      "is_current_event": true
+    }
+  ]
+}

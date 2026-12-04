@@ -65,7 +65,7 @@ def test_same_text_stored_by_another_process_mid_run_is_reported_as_duplicate(se
     from disaster_tracker.articles import fingerprint
 
     class RacingExtractor(FakeExtractor):
-        def extract(self, text):
+        def extract(self, text, published_on=None):
             with sessions.begin() as other:          # "another process" wins the race
                 other.add(Article(text=text, fingerprint=fingerprint(text)))
             return super().extract(text)

@@ -52,7 +52,11 @@ class DisasterEvent(BaseModel):
 
     date: str | None = Field(
         default=None,
-        description="Date the event happened as YYYY-MM-DD. Use YYYY-MM if only month is known. None if unknown",
+        description=(
+            "Date the event happened as YYYY-MM-DD. Use YYYY-MM if only month is known. None if unknown. "
+            "'Today', 'yesterday', 'last night', weekdays and dates without a year count from the publication "
+            "date given before the article. Never guess a year"
+        ),
     )
 
     # Optional numbers, default None -> "not reported" is NOT the same as "zero"
@@ -64,8 +68,9 @@ class DisasterEvent(BaseModel):
         description=(
             "Number of PEOPLE killed. None if not reported. 'No deaths have been reported' or 'no deaths were "
             "reported' is not a number: None. This holds in every language: wherever the article says that no "
-            "deaths or casualties have been reported or are known so far, the value is None. 0 only if the "
-            "article says as a fact that nobody died"
+            "deaths or casualties have been reported or are known so far, the value is None. A sentence that "
+            "no casualties or injuries were reported is about the reports, not a count: None, even when everyone "
+            "named in the article is safe. 0 only if the article says as a fact that nobody died"
         ),
     )
     displaced: int | None = Field(

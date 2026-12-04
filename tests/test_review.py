@@ -29,7 +29,8 @@ def ingest(sessions, events=DOUBTFUL):
 def test_dates_are_checked_against_the_articles_publication_date(sessions):
     """S003-5.4: at ingest, a date after the article's publication date is flagged, even if it's before today."""
     later = [ASSAM_EVENTS[0].model_copy(update={"date": "2025-07-10"})]
-    saved_on = lambda: datetime(2026, 12, 3, tzinfo=UTC)          # noqa: E731
+    # Saved within a month of the event, so the old-date check (spec 010) has nothing to say.
+    saved_on = lambda: datetime(2025, 7, 20, tzinfo=UTC)          # noqa: E731
     (published,) = ingest_article(sessions, ASSAM_TEXT, extractor=FakeExtractor(later), search=FakeSearch(ASSAM_HITS),
                                   meta=ArticleMeta(published_on=date(2025, 7, 4)), now=saved_on).outcomes
     assert [f.check for f in published.flags] == ["future_date"] and published.confidence == "low"
