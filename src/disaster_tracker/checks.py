@@ -19,6 +19,9 @@ from datetime import date
 from itertools import combinations
 from typing import Literal, Protocol
 
+from disaster_tracker.links import is_link_line
+from disaster_tracker.names import contains, name_key
+
 Confidence = Literal["high", "medium", "low"]
 FIGURES = ("deaths", "displaced", "shelters_damaged")
 
@@ -29,6 +32,7 @@ SEVERITY: dict[str, Confidence | None] = {
     "bad_date": "low",
     "future_date": "low",
     "old_date": "low",              # a current event dated long before its article: a guessed year? (S010-3.1)
+    "link_line": "low",             # named only in a link to another story (S011-2.1)
     "zero_figure": "medium",
     "total_of_others": "medium",
     "large_figure": None,
@@ -305,11 +309,48 @@ def _total_flags(events: Sequence[Checkable]) -> list[list[Flag]]:
     return flags
 
 
+# "Japan's coast": name_key drops the apostrophe and gives "japans", which doesn't contain "japan".
+_POSSESSIVE = re.compile(r"['’]s\b")
+
+
+def _line_keys(line: str) -> tuple[str, ...]:
+    """A line as name keys: as it is, and with possessives dropped."""
+    return tuple({name_key(line), name_key(_POSSESSIVE.sub("", line))})
+
+
+def _link_flags(events: Sequence[Checkable], text: str) -> list[list[Flag]]:
+    """S011-2.1, 2.2: an event whose landmark, place or district is named on a link line and on no other line.
+
+    State and country are left out: an article and its links share them (design D4). An event named
+    nowhere (Latin names of a Hindi article) is not flagged: the check can't tell.
+    """
+    lines = [line for line in text.splitlines() if line.strip()]
+    links = [(line.strip(), _line_keys(line)) for line in lines if is_link_line(line)]
+    if not links:
+        return [[] for _ in events]
+    others = [key for line in lines if not is_link_line(line) for key in _line_keys(line)]
+    flags: list[list[Flag]] = []
+    for e in events:
+        keys = [k for k in (name_key(n) for n in (e.landmark, e.place, e.district) if n) if k]
+        on_link = next((line for line, line_keys in links
+                        if any(contains(key, k) for key in line_keys for k in keys)), None)
+        if on_link is None or any(contains(other, k) for other in others for k in keys):
+            flags.append([])
+            continue
+        shown = on_link if len(on_link) <= 80 else on_link[:79].rstrip() + "…"
+        flags.append([Flag("link_line", "place", f"{label(e)} is named only in a link to another story "
+                                                  f"(\"{shown}\"). Is this event in the article?")])
+    return flags
+
+
 def check_events(events: Sequence[Checkable], text: str, reference: date) -> list[list[Flag]]:
-    """Flags for each event of one article (S003-5.1–5.5). `reference`: publication date, or the day saved."""
+    """Flags for each event of one article (S003-5.1–5.5, S011-2.1). `reference`: publication date, or the
+    day saved."""
     stated = numbers_in(text)
     totals = _total_flags(events)
-    return [_figure_flags(e, stated) + _date_flags(e, reference) + totals[i] for i, e in enumerate(events)]
+    links = _link_flags(events, text)
+    return [_figure_flags(e, stated) + _date_flags(e, reference) + totals[i] + links[i]
+            for i, e in enumerate(events)]
 
 
 def confidence(flags: Sequence[Flag]) -> Confidence:

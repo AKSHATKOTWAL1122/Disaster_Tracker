@@ -1,0 +1,33 @@
+{
+  "source": "synthetic",
+  "note": "Two 'Also Read' links to other stories, as news pages print them (spec 011). Kullu is another story, not an event of this article. The Chamoli link names the real event's district, so the Ghat event is named outside the links too. No dateline: Thursday is the day before publication.",
+  "published": "2026-08-14",
+  "covers": [
+    "link-lines"
+  ],
+  "events": [
+    {
+      "label": "Ghat",
+      "event_type": [
+        "cloudburst",
+        "flash_flood"
+      ],
+      "place": [
+        "Ghat"
+      ],
+      "district": [
+        "Chamoli"
+      ],
+      "state": [
+        "Uttarakhand",
+        null
+      ],
+      "country_code": "in",
+      "date": "2026-08-13",
+      "deaths": 2,
+      "displaced": 45,
+      "shelters_damaged": 2,
+      "is_current_event": true
+    }
+  ]
+}

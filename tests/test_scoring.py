@@ -121,7 +121,8 @@ def test_wrong_fields_missed_and_extra_events_are_listed():
     assert summary.wrong == [{"article": "assam", "event": "Morigaon", "field": "deaths", "accepted": [None],
                               "given": [{"value": 0, "runs": 2}], "wrong_runs": 2, "runs": 2}]
     assert summary.missed == [{"article": "assam", "event": "Haflong", "runs": 2}]
-    assert summary.extra == [{"article": "assam", "event": "Guwahati", "runs": 2}]
+    # Since spec 011 an extra entry also says in how many runs it was current with high confidence.
+    assert summary.extra == [{"article": "assam", "event": "Guwahati", "runs": 2, "unflagged": 2, "checks": {}}]
 
 
 def test_consistency_counts_identical_answers_and_agreeing_cells():

@@ -78,7 +78,9 @@ def test_eval_scores_every_model_and_prints_the_metrics(tmp_path, capsys):
     assert "consistency: 2/2 articles identical in every run" in out
     assert "false zeros" in out
     assert "wrong: assam-floods / Morigaon / deaths: expected null, got 0 ×2 (2 of 2 runs)" in out
-    assert "extra event: no-disaster / Dhemaji (2 of 2 runs)" in out
+    # Its 6 and 12,000 aren't in the market story, so it is flagged: never current and unflagged (S011-3.2).
+    assert ("extra event: no-disaster / Dhemaji (2 of 2 runs; current and unflagged in 0; flagged not_in_text ×2, "
+            "old_date ×2)") in out
 
 
 def test_answers_in_the_log_are_reused_and_only_missing_ones_requested(tmp_path, capsys):

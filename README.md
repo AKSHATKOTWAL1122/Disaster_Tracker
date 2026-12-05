@@ -98,7 +98,9 @@ Each page is recorded once, by its URL, and processed once:
 
 The fetcher reads each site's `robots.txt`, waits 2 s between two pages of a site (or the site's
 `Crawl-delay`), and names itself with `DT_FETCH_USER_AGENT` (default: `DT_NOMINATIM_USER_AGENT`).
-Only articles with a hazard word reach Gemini: flood, बाढ़, বন্যা, বানপানী, שיטפון and 10 to 36 words
+Links to other stories inside a page ("Also Read: …", "यह भी पढ़ें:", "আরও পড়ুন:") are taken out of its
+text first, so another story's headline never becomes an event; `dtrack sources` shows what was taken
+out. Only articles with a hazard word reach Gemini: flood, बाढ़, বন্যা, বানপানী, שיטפון and 10 to 36 words
 per language in all. Other languages need words of their own under `[keywords]` in `sources.toml`; `dtrack
 fetch` says when it skipped articles in a language that has none.
 
@@ -146,6 +148,7 @@ flag for a person to look at:
 | number not in the text | a figure that appears nowhere in the article, in digits or words ("1.2 lakh", "eleven") | low |
 | date | a date that can't be read, or is after the article's date | low |
 | old date | an event marked current but dated more than 30 days before the article (a guessed year?) | low |
+| link line | an event named only on an "Also Read: …" line, a link to another story (text you gave keeps its links) | low |
 | zero | a figure of 0: "no deaths reported" means not reported (empty), not zero | medium |
 | total of others | a figure equal to the sum of other events' figures in the same article | medium |
 | large figure | ≥ 100 deaths, ≥ 100,000 displaced or ≥ 10,000 shelters | (needs review) |
@@ -232,6 +235,8 @@ each by default, and compares the answers with the hand-written labels:
 - **false zeros**: 0 where the article gives no number;
 - **consistency**: whether the same article gets the same answer every run;
 - **checks**: how many wrong figures were flagged, and how often each confidence level is right.
+- **extra events**: events the labels don't have, with how many runs each was current and unflagged
+  (it would be on the map with high confidence) and which checks flagged it.
 
 Answers already in `llm_calls` are reused, so running it again, or with more runs, only pays
 for what's missing. `--model` (repeatable) compares models. The score is written to

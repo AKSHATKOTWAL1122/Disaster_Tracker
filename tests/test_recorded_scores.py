@@ -120,3 +120,26 @@ def test_relative_dates_are_right_and_cost_no_field_anything():
         assert score["figures"]["deaths"]["false_zero"] == 0
         after = field_accuracy(score, articles)
         assert {f: (before[f], after.get(f)) for f in before if after.get(f, 0) < before[f]} == {}
+
+
+SPEC_010_SCORE = SCORES / "2026-12-05_prompt-010.2.json"         # prompt 010.2 on spec 010's 21 articles
+
+
+def test_no_extra_event_reaches_the_map_unflagged():
+    """S011-3.2: the shipped prompt's score records, per extra event, the runs it was current with high
+    confidence: none. The extra events of the link-line articles are flagged link_line in every run. No field
+    is less accurate than prompt 010.2's on spec 010's 21 articles."""
+    record = json.loads(SPEC_010_SCORE.read_text(encoding="utf-8"))
+    earlier = entry(record, DEFAULT_MODEL)
+    articles = {c["article"] for c in earlier["cells"]}
+    assert record["prompt_version"] == "010.2" and record["gold"]["articles"] == 21
+    linked = {a.name for a in GOLD.articles if "link-lines" in a.covers}
+    scores = current_scores()
+    assert scores, "no recorded score for the current prompt (see S003-8.1)"
+    before = field_accuracy(earlier)
+    for score in scores:
+        assert all("unflagged" in e and "checks" in e for e in score["extra"]), "a score from before spec 011"
+        assert [e for e in score["extra"] if e["unflagged"]] == []
+        assert all(e["checks"].get("link_line") == e["runs"] for e in score["extra"] if e["article"] in linked)
+        after = field_accuracy(score, articles)
+        assert {f: (before[f], after.get(f)) for f in before if after.get(f, 0) < before[f]} == {}

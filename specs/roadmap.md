@@ -15,6 +15,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 005 | [Merge duplicate reports into events](005-merge-events/requirements.md) | Reports with the same hazard family, a nearby location (≤ 10 km or same district) and dates a few days apart become one event. A timeline of every reported figure with its date; the event shows the latest and the highest. `dtrack merge`; a person can split and join. | 2 | 001, 004 | **Done** |
 | 006 | [Automatic ingestion](006-automatic-ingestion/requirements.md) | RSS, GDELT and ReliefWeb fetchers (Google News dropped: its robots.txt forbids its feeds). robots.txt and a delay per site. Article text extraction. URL check before fetching. Hazard-word filter before the LLM. Language detection; local-language articles (Hindi, Bengali, Assamese, Hebrew) extracted directly, names in Latin script. Figure checks read their digits and number words. Runs on a schedule (launchd, cron). | 1 | 002, 003, 005 | **Done** |
 | 010 | [Event dates from the publication date](010-event-dates/requirements.md) | The publication date goes to the LLM on a line before the article, so "today" and "on Friday" are dated from it; stored answers keyed by it too. Feed dates in the publisher's time zone. A current event dated over 30 days before its article is flagged. Gold articles with no dateline, measured. Numbered 010 because 007–009 were already named; built before them. | 4 | 002, 003, 006 | **Done** |
+| 011 | [Links to other stories](011-link-lines/requirements.md) | "Also Read: …" lines (English, Hindi, Bengali, Assamese, Hebrew markers) taken out of fetched pages before the hazard-word filter and the LLM, each removal noted. In text a person gives they stay, and an event named only on one is flagged low. Score files say which extra events would be mapped unflagged. Built right after 010 for the same reason. | 4 | 003, 006, 010 | **Done** |
 | 007 | PostgreSQL + PostGIS | Same data model on PostGIS, geometry columns, QGIS live connection (no more GeoJSON refresh), spatial queries ("events within 50 km of this river"), data migration from SQLite. | 5 | 001–005 | Planned |
 | 008 | Dashboard & summaries | Web map for people who don't use QGIS (Streamlit + Folium). Daily and weekly summary reports from the database. | 7 | 005 | Planned |
 | 009 | Alerts | Watch rules ("new flood with > 1,000 displaced in a district I watch") sent by email, Slack or Telegram. | 7 | 005, 006 | Planned |
@@ -33,6 +34,8 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   outlets into ten dots.
 - **010 right after 006**: spec 006's first real fetch dated most events in the wrong year, because the
   LLM never saw the publication date. Automatic fetching makes that the common case, so it came first.
+- **011 right after 010**: the other wrong event spec 006's fetch put on the map, an "Also Read" link
+  line, came back under prompt 010.2. A prompt can't hold it in place; code can.
 - **007 after the model settles**: moving the database once is cheaper than migrating
   PostGIS through five rounds of schema changes.
 
@@ -78,14 +81,11 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 - *(from 003)* A private gold set of real articles (`data/gold/`, same format) before any more
   prompt tuning. The 13 synthetic articles were enough to fix the false zeros, but the prompt
   drafts showed that small wording changes move other fields. Re-check the model choice on it.
-- *(from 003)* `gemini-3.1-flash-lite` takes the "ALSO READ: Earthquake … off Japan's coast"
-  headline as a past event (not exported, its 0 flagged). Fix and measure with the real gold set.
-  *(006)* It happens on real pages too, and as a current event: the first real `dtrack fetch` made a
-  "flood, Lucknow" report (high confidence, mapped) out of an "Also Read: Rajnath takes stock of
-  flood-hit areas in Lucknow" line inside an Aero India story. trafilatura keeps such link lines in the
-  main text; sites write them in every language ("यह भी पढ़ें", "আরও পড়ুন").
-  *(010)* It flips with unrelated wording: re-extracted with prompt 010.2, that Lucknow line went from not
-  current (006.3) back to current, undated, so no date check sees it (spec 010 design §8).
+- *(from 011)* Link lines that spec 011 doesn't catch: a link inside a paragraph, markers in languages
+  beyond the five (or set in `sources.toml`), and, in text a person gives, a local-language article's
+  link, whose place names the LLM writes in Latin script so the check can't find them.
+- *(from 011)* Run the checks again on stored reports without a new answer (`dtrack recheck`): a new
+  check reaches stored reports only through `dtrack reextract` after a prompt or model change.
 
 ## Who it's for
 

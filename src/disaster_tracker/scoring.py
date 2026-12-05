@@ -1,6 +1,6 @@
 """Scoring extracted events against a gold article, and summarising many runs (spec 003, R3, R4; design §8–9).
 
-    name_key / contains     how place names are compared
+    name_key / contains     how place names are compared (in names.py since spec 011)
     pair(left, right)       which events describe the same thing, by shared names
     score_answer(gold, events, run)    one answer -> its cells (gold event x field), missed and extra events
     summarize(scores, runs)            all answers of one model -> the metrics in the score file
@@ -10,8 +10,6 @@ Pure functions: no database, no LLM. `dtrack reextract` reuses `pair` to show wh
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -19,6 +17,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from disaster_tracker.checks import FIGURES, SEVERITY, check_events, confidence, label
+from disaster_tracker.names import contains, name_key  # moved there in spec 011; still importable here
 
 if TYPE_CHECKING:
     from disaster_tracker.gold import GoldArticle, GoldEvent
@@ -28,23 +27,6 @@ EXACT_FIELDS = ("event_type", "country_code", "date")             # compared aft
 SCORED_FIELDS = ("event_type", "landmark", "place", "district", "state", "country_code", "date",
                  "deaths", "displaced", "shelters_damaged", "is_current_event")
 NOT_FOUND = "(not found)"                 # the value of a cell whose gold event wasn't found
-
-_APOSTROPHES = re.compile(r"['’‘`ʼ]")
-_NON_WORD = re.compile(r"[^\w\s]|_")
-
-
-def name_key(name: str) -> str:
-    """NFKC, case-fold, apostrophes dropped, other punctuation -> space, spaces collapsed (design §8).
-
-    "Ze'elim" -> "zeelim"; "Kochi–Munnar Road" -> "kochi munnar road".
-    """
-    text = _APOSTROPHES.sub("", unicodedata.normalize("NFKC", name).casefold())
-    return " ".join(_NON_WORD.sub(" ", text).split())
-
-
-def contains(outer: str, inner: str) -> bool:
-    """`inner` occurs in `outer` as whole words. Both are name keys. "upper assam" contains "assam"."""
-    return bool(inner) and f" {inner} " in f" {outer} "
 
 
 def value_key(field_name: str, value: Any) -> Any:
@@ -175,6 +157,9 @@ class AnswerScore:
     missed: tuple[str, ...]          # gold event labels not found
     extra: tuple[str, ...]           # extracted events with no gold partner
     canonical: tuple                 # the answer's scored fields, for "identical answers" (S003-4.3)
+    # Of the extra events, those current with high confidence: on the map with no flag (S011-3.2).
+    extra_unflagged: tuple[str, ...] = ()
+    extra_checks: tuple[tuple[str, ...], ...] = ()      # the checks that flagged each extra event (S011-3.2)
 
 
 def canonical(events: Sequence[Any]) -> tuple:
@@ -205,6 +190,10 @@ def score_answer(gold: GoldArticle, events: Sequence[Any], run: int = 0,
         missed=tuple(g.label for gi, g in enumerate(gold.events) if gi not in pairs),
         extra=tuple(label(e) for ei, e in enumerate(events) if ei not in paired_extracted),
         canonical=canonical(events),
+        extra_unflagged=tuple(label(e) for ei, e in enumerate(events) if ei not in paired_extracted
+                              and getattr(e, "is_current_event", False) and confidence(flags[ei]) == "high"),
+        extra_checks=tuple(tuple(sorted({f.check for f in flags[ei]})) for ei in range(len(events))
+                           if ei not in paired_extracted),
     )
 
 
@@ -325,4 +314,13 @@ def summarize(scores: dict[str, list[AnswerScore]], runs: int) -> Summary:
         counter = Counter((a.article, name) for a in every for name in getattr(a, attr))
         getattr(s, kind).extend({"article": art, "event": name, "runs": n}
                                 for (art, name), n in sorted(counter.items()))
+    unflagged = Counter((a.article, name) for a in every for name in a.extra_unflagged)
+    checks: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    for a in every:
+        for name, names in zip(a.extra, a.extra_checks, strict=False):
+            checks[(a.article, name)].update(names)
+    for entry in s.extra:                                                              # S011-3.2
+        key = (entry["article"], entry["event"])
+        entry["unflagged"] = unflagged[key]
+        entry["checks"] = dict(sorted(checks[key].items()))
     return s

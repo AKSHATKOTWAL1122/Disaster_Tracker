@@ -3,7 +3,8 @@
   "note": "The 'ALSO READ' headlines are unrelated items: no earthquake event.",
   "published": "2026-05-20",
   "covers": [
-    "unrelated-items"
+    "unrelated-items",
+    "link-lines"
   ],
   "events": [
     {

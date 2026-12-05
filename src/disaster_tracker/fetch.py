@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from disaster_tracker.articles import normalize_url
 from disaster_tracker.feeds import FeedItem, SourceSkipped
 from disaster_tracker.language import detect
+from disaster_tracker.links import remove_link_lines
 from disaster_tracker.models import Article, SourceRun, utcnow
 from disaster_tracker.models import FeedItem as FeedItemRow
 from disaster_tracker.pages import MIN_TEXT, article_text, page_text
@@ -42,6 +43,7 @@ DEFAULT_STOP_AFTER = 3             # LLM or database failures in a row (S006-7.3
 MAX_ATTEMPTS = 3                   # an item that failed this often is given up (S006-7.3)
 RETRIED = ("pending", "failed")    # every other status is final: the page is never fetched again
 FAILED = ("failed", "gave_up")
+NOTE_CHARS = 80                    # of each removed link line, quoted in the detail (S011-1.3)
 
 
 class Fetcher(Protocol):
@@ -267,13 +269,23 @@ def _list(sessions: sessionmaker[Session], source: Source, lister: Lister, now: 
     return record_listing(sessions, source, items, now)
 
 
+def removed_note(lines: Sequence[str]) -> str:
+    """`removed 1 link line: "Also Read: …"`, each line cut to NOTE_CHARS (S011-1.3)."""
+    quoted = ", ".join(f'"{line if len(line) <= NOTE_CHARS else line[:NOTE_CHARS - 1].rstrip() + "…"}"'
+                       for line in lines)
+    return f"removed {len(lines)} link line{'' if len(lines) == 1 else 's'}: {quoted}"
+
+
 def _process(sessions: sessionmaker[Session], item: _Queued, number: int, total: int, fetcher: Fetcher,
              ingest: Ingest, keywords: Mapping[str, Sequence[str]] | None, now: datetime,
              unavailable: set[str]) -> tuple[Processed, bool]:
     """One item, start to end. Returns what happened, and whether it was an LLM or database failure."""
+    removed: tuple[str, ...] = ()               # link lines taken out of the main text (S011-1.2)
 
     def finish(status: str, detail: str | None = None, *, language: str | None = None, article_id: int | None = None,
                failed: bool = False, result: IngestResult | None = None) -> Processed:
+        if removed:                                                                       # S011-1.3
+            detail = "; ".join(part for part in (detail, removed_note(removed)) if part)
         status = _save(sessions, item.id, status, detail, now, language=language, article_id=article_id,
                        failed=failed)
         return Processed(number, total, item.url, item.title, status, detail, language, result)
@@ -303,6 +315,7 @@ def _process(sessions: sessionmaker[Session], item: _Queued, number: int, total:
         found = page_text(page.body, page.final_url)
         main = found.text or ""
         page_title, page_outlet, page_date = found.title, found.site_name, found.date
+    main, removed = remove_link_lines(main)                                               # S011-1.2
     if len(main.strip()) < MIN_TEXT:                                                      # S006-4.2
         return finish("no_text", f"only {len(main.strip())} characters of main text" if main.strip()
                       else "no main text found"), False

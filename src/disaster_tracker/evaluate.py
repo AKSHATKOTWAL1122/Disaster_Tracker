@@ -223,7 +223,12 @@ def report(record: dict[str, Any]) -> list[str]:
                          f"got {given} ({w['wrong_runs']} of {w['runs']} runs)")
         for kind, label in (("missed", "not found"), ("extra", "extra event")):
             for e in m[kind]:
-                lines.append(f"  {label}: {e['article']} / {e['event']} ({e['runs']} of {record['runs']} runs)")
+                # Score files from before spec 011 don't say how many runs were unflagged (S011-3.2).
+                unflagged = f"; current and unflagged in {e['unflagged']}" if "unflagged" in e else ""
+                if e.get("checks"):
+                    unflagged += "; flagged " + ", ".join(f"{c} ×{n}" for c, n in e["checks"].items())
+                lines.append(f"  {label}: {e['article']} / {e['event']} ({e['runs']} of {record['runs']} runs"
+                             f"{unflagged})")
         for warning in m.get("warnings", []):
             lines.append(f"  warning: {warning}")
     return lines
