@@ -48,6 +48,8 @@ file, and the amendment must say why.
    obey `robots.txt`, read with our own User-Agent, and wait at least 2 s between two pages of
    a site, or its `Crawl-delay`. GDELT: at most one request every 5 s. ReliefWeb: only with an
    app name it approved. A source whose terms forbid automated reading is not used (amendment C4).
+   Map tiles: OpenStreetMap's standard tiles only as a person's browser views them, with their credit
+   on the map and nothing downloaded ahead; heavier use configures another tile service (amendment C6).
 
 10. **External services sit behind interfaces.** The LLM, geocoder, news fetchers and
     notifiers are injected. Tests use fakes, so the normal test suite runs offline, with no
@@ -76,7 +78,8 @@ file, and the amendment must say why.
 | Geometry | Shapely 2 (GEOS, the library PostGIS uses); shapes stored as WKB (amendment C3). On PostgreSQL, PostGIS geometry columns computed by the database from them (amendment C5) |
 | Boundaries | GADM or geoBoundaries files the user downloads and loads; never committed or shipped (licences) |
 | Country codes | `pycountry` (ISO 3166) |
-| Map output | GeoJSON (EPSG:4326) for QGIS |
+| Map output | GeoJSON (EPSG:4326) for QGIS; a web dashboard for everyone else: Streamlit (on this computer, headless, usage statistics off) drawing a Folium (Leaflet) map, reading the database read-only (amendment C6) |
+| Summaries | Markdown, printed and written to a file (amendment C6) |
 | News collection | `feedparser` (RSS/Atom), `trafilatura` (main text of a page), `py3langid` (language); GDELT DOC 2.0 and ReliefWeb v2 APIs (amendment C4) |
 | Tests | `pytest`; lint with `ruff` |
 | Secrets | `.env` in the project folder (git-ignored); `.env.example` is committed |
@@ -90,3 +93,4 @@ file, and the amendment must say why.
 | C3 | 2026-12-03 | 5, Tech baseline | Rule 5: areas carry their boundary dataset's own code, not "GADM, Census of India". Added Shapely, pycountry and user-loaded boundary files | No openly licensed boundary file with labelled Census 2011 or LGD district codes could be verified: GADM's `CC_2` is `NA` for Assam, geoBoundaries has only its `shapeID`. A crosswalk is parked. Point-in-polygon and distance need a geometry library; GADM forbids redistribution. Evidence: spec 004 design §2 |
 | C4 | 2026-12-05 | 9, Tech baseline | Rule 9 covers news sites (robots.txt, 2 s or Crawl-delay per site), GDELT (5 s) and ReliefWeb (approved app name). Added feedparser, trafilatura and py3langid | Spec 006 downloads pages from many sites. Google News's robots.txt forbids its feeds, so it is not used. GDELT answers 429 to faster requests; ReliefWeb's v2 API refuses an unapproved app name (403). Python's robots.txt reader sends its own User-Agent, which firewalls refuse, so robots.txt is read with ours. Evidence: spec 006 design §2 |
 | C5 | 2026-12-06 | 12, Tech baseline | Rule 12: data in SQLite or PostgreSQL + PostGIS, the same code on both, PostgreSQL-only SQL only in `spatial.py` and migrations, the test suite run on both. Added psycopg 3 | Spec 007 moves the data to PostGIS for live QGIS layers and spatial SQL, and keeps SQLite so the tool and its tests need no server. PostgreSQL enforces lengths and types SQLite ignored, so only running every test on both shows code that works on one. Evidence: spec 007 design §2, §9 |
+| C6 | 2026-12-06 | 9, Tech baseline | Rule 9 covers map tiles (OpenStreetMap's tile policy). Added Streamlit and Folium for the web dashboard, and Markdown summaries | Spec 008 gives people without QGIS a map in the browser and a written summary. OpenStreetMap's tile policy allows browsers to view its tiles with the credit shown, but no bulk downloading, and may block heavy use without notice. Streamlit by default sends usage statistics, listens on every network interface and asks for an email address; the dashboard turns all three off. Evidence: spec 008 design §2, §7 |

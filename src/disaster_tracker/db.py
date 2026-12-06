@@ -1,4 +1,5 @@
-"""Engine, schema creation and upgrades, hazard seeding (spec 001 R4/R5.2; spec 002 R8; spec 007 R1, R2)."""
+"""Engine, schema creation and upgrades, hazard seeding (spec 001 R4/R5.2; spec 002 R8; spec 007 R1, R2;
+spec 008 R2.4: read-only connections)."""
 
 from __future__ import annotations
 
@@ -36,9 +37,13 @@ def shown(database_url: str | URL) -> str:
         return "(not a database URL)"
 
 
-def make_engine(database_url: str) -> Engine:
+def make_engine(database_url: str, read_only: bool = False) -> Engine:
     """Create an engine. For a SQLite file, create its folder and turn on foreign keys. For PostgreSQL, use
-    psycopg 3, UTC and no idle connections (S007-1.1, 1.6; design §4)."""
+    psycopg 3, UTC and no idle connections (S007-1.1, 1.6; design §4).
+
+    `read_only`: every connection refuses writes (the dashboard, S008-2.4). The schema must already be current:
+    such an engine can't run `init_db`.
+    """
     try:
         url = make_url(database_url)
     except ArgumentError as err:
@@ -49,8 +54,9 @@ def make_engine(database_url: str) -> Engine:
             raise DatabaseError(f"{shown(url)}: write postgresql://… (this tool talks to PostgreSQL with psycopg 3).")
         # NullPool: a command keeps no idle connection open, so QGIS and scheduled runs share the server's limit.
         # TimeZone=UTC: a timestamp written without a zone is UTC, as on SQLite (S007-1.6).
+        options = "-c TimeZone=UTC" + (" -c default_transaction_read_only=on" if read_only else "")
         return create_engine(url.set(drivername="postgresql+psycopg"), poolclass=NullPool,
-                             connect_args={"options": "-c TimeZone=UTC"})
+                             connect_args={"options": options})
     if backend != "sqlite":
         raise DatabaseError(f"{shown(url)} is a {backend} database. This tool supports {SUPPORTED} (S007-1.2).")
     if url.database not in (None, "", ":memory:"):
@@ -64,6 +70,8 @@ def make_engine(database_url: str) -> Engine:
     def _enable_foreign_keys(dbapi_connection, _record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        if read_only:
+            cursor.execute("PRAGMA query_only=ON")
         cursor.close()
 
     return engine

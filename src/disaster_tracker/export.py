@@ -160,6 +160,13 @@ def _layers(session: Session) -> tuple[list[dict[str, Any]], list[dict[str, Any]
     return points, lines, point_rows, line_rows
 
 
+def map_layers(session: Session) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The two layers' features as the export writes them: points, and lines and areas. The dashboard draws these
+    (S008-3.1), so its map and the files can't disagree."""
+    points, lines, _, _ = _layers(session)
+    return points, lines
+
+
 def build_feature_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
     with sessions() as session:
         points = _layers(session)[0]

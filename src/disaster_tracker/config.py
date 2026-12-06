@@ -1,5 +1,5 @@
 """Settings from environment variables or a .env file (spec 001, R2; spec 002 §8; spec 004 §12; spec 005 §10;
-spec 006 §13)."""
+spec 006 §13; spec 008 §7)."""
 
 from __future__ import annotations
 
@@ -43,6 +43,8 @@ class Settings:
     sources_path: Path = Path(DEFAULT_SOURCES_FILE)          # S006-1.1
     fetch_user_agent: str = DEFAULT_USER_AGENT               # S006-3.3
     reliefweb_appname: str | None = None                     # S006-2.4
+    map_tiles: str | None = None                             # the dashboard's basemap; None: OpenStreetMap (S008-3.4)
+    map_attribution: str | None = None                       # its credit, required with map_tiles
 
     @property
     def landmarks_path(self) -> Path:
@@ -106,6 +108,8 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
     geojson_path = Path(get("DT_GEOJSON_PATH") or data_dir / "disaster_events.geojson")
 
     nominatim_user_agent = get("DT_NOMINATIM_USER_AGENT") or DEFAULT_USER_AGENT
+    map_tiles, map_attribution = get("DT_MAP_TILES"), get("DT_MAP_ATTRIBUTION")
+    check_map_tiles(map_tiles, map_attribution)
 
     return Settings(
         google_api_key=get("GOOGLE_API_KEY"),
@@ -123,4 +127,18 @@ def load_settings(env: Mapping[str, str] | None = None, dotenv_path: str | Path 
         # One identity for every site: a person who put contact details in DT_NOMINATIM_USER_AGENT gets them here too.
         fetch_user_agent=get("DT_FETCH_USER_AGENT") or nominatim_user_agent,
         reliefweb_appname=get("DT_RELIEFWEB_APPNAME"),
+        map_tiles=map_tiles,
+        map_attribution=map_attribution,
     )
+
+
+def check_map_tiles(tiles: str | None, attribution: str | None) -> None:
+    """DT_MAP_TILES: an http(s) tile URL with {z}, {x} and {y}, credited by DT_MAP_ATTRIBUTION (S008-3.4)."""
+    if tiles is None:
+        return
+    if not tiles.lower().startswith(("https://", "http://")) or not all(p in tiles for p in ("{z}", "{x}", "{y}")):
+        raise ConfigError(f"DT_MAP_TILES={tiles!r} must be a tile URL starting with https:// (or http://) with {{z}}, "
+                          f"{{x}} and {{y}} in it, e.g. https://tiles.example.org/{{z}}/{{x}}/{{y}}.png")
+    if not attribution:
+        raise ConfigError("DT_MAP_TILES is set but DT_MAP_ATTRIBUTION isn't. Every tile service requires its credit "
+                          "on the map: put the text its terms give in DT_MAP_ATTRIBUTION.")

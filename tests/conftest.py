@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import email.message
+import itertools
 import os
 import socket
 import time
@@ -29,6 +30,9 @@ POSTGRES = os.environ.get("DT_TEST_POSTGRES") or None
 # network block lets that one name through. A socket path (host=/tmp) needs no lookup.
 POSTGRES_HOST = make_url(POSTGRES).host if POSTGRES else None
 _real_getaddrinfo = socket.getaddrinfo
+# Streamlit's test runner waits for the page's thread with time.sleep(0.001); the dashboard page tests allow it
+# (spec 008). Our own code still gets a fake sleep everywhere.
+REAL_SLEEP = time.sleep
 
 
 class NetworkBlocked(RuntimeError):
@@ -435,3 +439,37 @@ class FakeClock:
     def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
         self.now += seconds
+
+
+# ------------------------------------------------------- spec 008: summaries, dashboard ----
+
+SPEC008_HITS = {
+    **ASSAM_HITS,                                                                  # Dhemaji, Morigaon, Haflong
+    "Barpeta": [hit(26.32, 91.00, osm_id=104, name="Barpeta, Assam, India")],
+    "Silchar": [hit(24.83, 92.80, cls="place", typ="city", osm_type="node", osm_id=105,
+                    name="Silchar, Cachar, Assam, India")],
+}
+
+
+def ingest_report(sessions, event: DisasterEvent, *, published: date | None, text: str | None = None,
+                  url: str | None = None, outlet: str | None = None, hits: dict | None = None, accept: bool = True,
+                  geometry: FakeGeometry | None = None):
+    """Save one article with one event (fakes, no network), placed in the loaded boundaries. `accept`: a person
+    accepted its report, so it waits for no review (a fake article's figures aren't in its text, so its checks would
+    send it to review)."""
+    from disaster_tracker.gazetteer import Gazetteer
+    from disaster_tracker.locate import Locator
+    from disaster_tracker.pipeline import ArticleMeta, ingest_article
+    from disaster_tracker.review import ACCEPTED, decide
+
+    result = ingest_article(
+        sessions, text or f"Article {next(_ARTICLE_NUMBERS)} about {event.place}.",
+        extractor=FakeExtractor([event]), search=FakeSearch(SPEC008_HITS if hits is None else hits),
+        meta=ArticleMeta(url=url, outlet=outlet, published_on=published),
+        locator=Locator(Gazetteer(sessions), geometry, sessions))
+    if accept:
+        decide(sessions, {o.report_id: ACCEPTED for o in result.outcomes})
+    return result
+
+
+_ARTICLE_NUMBERS = itertools.count(1)

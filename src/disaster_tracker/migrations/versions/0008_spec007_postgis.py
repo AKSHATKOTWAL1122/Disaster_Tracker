@@ -40,7 +40,7 @@ GEOMETRY = [
     ("map_landmarks", "geom", "geometry(Geometry, 4326)", "ST_GeomFromWKB(shape, 4326)"),
 ]
 # Columns the LLM fills (or that hold its country code): any length (S007-2.4).
-# The LLM's values, and events.end_date, which the merge fills from them (merge._date_range).
+# The LLM's values, and events.end_date, which the merge fills from them (merge.date_range).
 WIDENED = [("reports", "country_code"), ("reports", "event_date"), ("events", "country_code"),
            ("events", "event_date"), ("events", "end_date"), ("geocode_cache", "country_code")]
 

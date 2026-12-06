@@ -17,7 +17,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 010 | [Event dates from the publication date](010-event-dates/requirements.md) | The publication date goes to the LLM on a line before the article, so "today" and "on Friday" are dated from it; stored answers keyed by it too. Feed dates in the publisher's time zone. A current event dated over 30 days before its article is flagged. Gold articles with no dateline, measured. Numbered 010 because 007–009 were already named; built before them. | 4 | 002, 003, 006 | **Done** |
 | 011 | [Links to other stories](011-link-lines/requirements.md) | "Also Read: …" lines (English, Hindi, Bengali, Assamese, Hebrew markers) taken out of fetched pages before the hazard-word filter and the LLM, each removal noted. In text a person gives they stay, and an event named only on one is flagged low. Score files say which extra events would be mapped unflagged. Built right after 010 for the same reason. | 4 | 003, 006, 010 | **Done** |
 | 007 | [PostgreSQL + PostGIS](007-postgis/requirements.md) | `DT_DATABASE_URL` moves everything to PostgreSQL with no other change; SQLite stays the default. On PostgreSQL, points, landmark lines and boundaries are PostGIS columns the database computes, and the two map layers are tables QGIS reads live. `dtrack copy-db` moves a database across, compared row by row before committing. `dtrack events near` (a point, an event or a river) on both databases; the README's PostGIS SQL agrees with it. The offline suite runs on both. | 5 | 001–006, 010, 011 | **Done** |
-| 008 | Dashboard & summaries | Web map for people who don't use QGIS (Streamlit + Folium). Daily and weekly summary reports from the database. | 7 | 005 | Planned |
+| 008 | [Dashboard & summaries](008-dashboard/requirements.md) | `dtrack summary day` and `week`: Markdown of a period's events, new or updated, figures as they stood at its end with their articles, totals that never count a missing figure as zero, what waits for review, failed sources. `dtrack dashboard`: Streamlit on this computer only, usage statistics off, read-only; the map layer's events on OpenStreetMap (Folium), filters, an event's timeline, the summaries. Text from articles and the LLM escaped everywhere. | 7 | 005, 006, 007 | **Done** |
 | 009 | Alerts | Watch rules ("new flood with > 1,000 displaced in a district I watch") sent by email, Slack or Telegram. | 7 | 005, 006 | Planned |
 
 ### Why this order
@@ -38,8 +38,15 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   line, came back under prompt 010.2. A prompt can't hold it in place; code can.
 - **007 after the model settles**: moving the database once is cheaper than migrating
   PostGIS through five rounds of schema changes.
+- **008 after 007**: the dashboard reads the same map layer as QGIS, from either database.
 
 ## Ideas parked for later specs
+
+- *(from 008)* Send the summaries (email, Slack, Telegram) and make them on a schedule: with spec 009's
+  notifiers, which can send the same Markdown.
+- *(from 008)* District boundaries on the dashboard's map, and events counted per district as a choropleth.
+- *(from 008)* A dashboard map that works without the internet: Leaflet and its tiles served locally.
+- *(from 008)* Charts of events and figures over time, per hazard and state.
 
 - *(from 006 and 010)* **The same rain, two hazard types.** Two Hebrew stories of one storm's rain gave
   `flood` and `storm` reports for the same towns, so they don't merge (spec 005 merges within a hazard

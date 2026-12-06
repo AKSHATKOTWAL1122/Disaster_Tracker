@@ -257,7 +257,7 @@ def point_report(reports: Sequence[Report]) -> Report | None:
     return min(located, key=lambda r: (location_doubted(r), PRECISION_ORDER.get(r.geocode_precision or "", 9), r.id))
 
 
-def _date_range(reports: Sequence[Report]) -> tuple[str | None, str | None]:
+def date_range(reports: Sequence[Report]) -> tuple[str | None, str | None]:
     """Earliest and latest full date; months if there is no full date (S005-3.4)."""
     full = sorted(r.event_date for r in reports if full_date(r.event_date))
     if full:
@@ -269,7 +269,8 @@ def _date_range(reports: Sequence[Report]) -> tuple[str | None, str | None]:
     return first, first
 
 
-def _hazard(reports: Sequence[Report]) -> str:
+def main_hazard(reports: Sequence[Report]) -> str:
+    """The hazard most of the reports give; on a tie, the one given first."""
     counts = Counter(r.hazard_code for r in reports)
     order = {code: i for i, code in reversed(list(enumerate(r.hazard_code for r in reports)))}
     return max(counts, key=lambda code: (counts[code], -order[code]))
@@ -301,9 +302,9 @@ def refresh(event: Event) -> None:
     for name in PLACE_COLUMNS:
         setattr(event, name, getattr(source, name))
 
-    event.event_date, event.end_date = _date_range(use)            # S005-3.4
+    event.event_date, event.end_date = date_range(use)            # S005-3.4
     event.last_reported_on = reported_on(latest)
-    event.hazard_code = _hazard(use)
+    event.hazard_code = main_hazard(use)
     event.is_current = any(r.is_current for r in use)
     event.summary = latest.summary
     levels = [r.confidence for r in use if r.confidence in CONFIDENCE_ORDER]

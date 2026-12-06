@@ -1,5 +1,5 @@
 """`dtrack`: the command-line tool (spec 001, R1; spec 002, R6, R7; spec 003, R4, R6, R7; spec 004, R1, R7;
-spec 005, R4–R6; spec 006, R1, R7, R8).
+spec 005, R4–R6; spec 006, R1, R7, R8; spec 007, R4, R5; spec 008, R1, R2).
 
     dtrack ingest [FILE|-] [--url URL] [--title T] [--outlet NAME] [--published YYYY-MM-DD]
     dtrack batch PATH [PATH ...] [--stop-after N]
@@ -15,6 +15,8 @@ spec 005, R4–R6; spec 006, R1, R7, R8).
     dtrack fetch [--source NAME ...] [--max-articles N] [--stop-after N]
     dtrack sources
     dtrack schedule [--every MINUTES [--max-articles N]] [--install | --remove]
+    dtrack summary {day | week} [DATE] [--out FILE]
+    dtrack dashboard [--port N] [--host ADDRESS]
 
 Exit codes: 0 success (a duplicate counts as success), 1 the LLM or database failed (for a
 batch or reextract: any article not done; for a fetch: a source or an item failed), 2 bad input or
@@ -36,6 +38,16 @@ from sqlalchemy.orm import Session, sessionmaker
 from disaster_tracker.batch import DEFAULT_STOP_AFTER, BatchItem, BatchSummary, ItemResult, read_items, run_batch
 from disaster_tracker.config import ConfigError, Settings, check_model_is_pinned, load_settings
 from disaster_tracker.copydb import CopyFailed, CopyRefused, copy_database, source_engine
+from disaster_tracker.dashboard import (
+    DEFAULT_HOST,
+    DEFAULT_PORT,
+    Launcher,
+    StreamlitLauncher,
+    address,
+    child_environment,
+    is_local,
+    streamlit_command,
+)
 from disaster_tracker.db import DatabaseError, init_db, make_engine, session_factory, shown
 from disaster_tracker.evaluate import (
     DEFAULT_RUNS,
@@ -48,7 +60,7 @@ from disaster_tracker.evaluate import (
     run_eval,
     write_score_file,
 )
-from disaster_tracker.export import export_geojson
+from disaster_tracker.export import export_geojson, write_atomically
 from disaster_tracker.extract import Extractor, GeminiExtractor
 from disaster_tracker.feeds import GdeltClient, Listers, ReliefWebClient
 from disaster_tracker.fetch import (
@@ -94,6 +106,7 @@ from disaster_tracker.retry import describe
 from disaster_tracker.review import ACCEPTED, REJECTED, UnknownReports, decide, pending_reports
 from disaster_tracker.schedule import LOG_FILE, Job, LaunchAgent, LockBusy, ScheduleError, run_lock
 from disaster_tracker.sources import SourcesError, load_sources
+from disaster_tracker.summary import DAY, WEEK, Period, build_summary, to_markdown
 from disaster_tracker.web import PoliteFetcher
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_INTERRUPTED = 0, 1, 2, 130
@@ -200,7 +213,28 @@ def _build_parser() -> argparse.ArgumentParser:
     change = schedule.add_mutually_exclusive_group()
     change.add_argument("--install", action="store_true", help="install the job (macOS: a launchd agent)")
     change.add_argument("--remove", action="store_true", help="remove the installed job")
+
+    summary = commands.add_parser("summary", help="a Markdown summary of one day's or seven days' events, each "
+                                                  "figure with its article")
+    summary.add_argument("period", choices=(DAY, WEEK), help="day: one day; week: the seven days ending on DATE")
+    summary.add_argument("date", nargs="?", type=_iso_date, metavar="DATE",
+                         help="the (last) day, YYYY-MM-DD (default: yesterday)")
+    summary.add_argument("--out", type=Path, metavar="FILE",
+                         help="write it here (default: summaries/day-DATE.md or week-DATE.md in the data folder)")
+
+    dashboard = commands.add_parser("dashboard", help="the web dashboard: map, filters, timelines and summaries")
+    dashboard.add_argument("--port", type=int, default=DEFAULT_PORT, metavar="N", help=f"default {DEFAULT_PORT}")
+    dashboard.add_argument("--host", default=DEFAULT_HOST, metavar="ADDRESS",
+                           help=f"where to listen (default {DEFAULT_HOST}: this computer only). There is no login: "
+                                f"anyone who can reach the address reads everything")
     return parser
+
+
+def _iso_date(text: str) -> date:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a date: write it as YYYY-MM-DD") from None
 
 
 def _read_article(file: str) -> str:
@@ -326,9 +360,9 @@ def _cached_search(settings: Settings, sessions: sessionmaker[Session], search: 
 def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
          search: SearchFn | None = None, settings: Settings | None = None, sleep: Sleep | None = None,
          geometry: GeometryFn | None = None, lister: Lister | None = None, fetcher: Fetcher | None = None,
-         system: str | None = None, agent: LaunchAgent | None = None) -> int:
-    """Entry point. `extractor`, `search`, `geometry`, `settings`, `sleep`, `lister`, `fetcher`, `system` and
-    `agent` let tests run it offline, not waiting, and without touching the real launchd."""
+         system: str | None = None, agent: LaunchAgent | None = None, launcher: Launcher | None = None) -> int:
+    """Entry point. `extractor`, `search`, `geometry`, `settings`, `sleep`, `lister`, `fetcher`, `system`, `agent`
+    and `launcher` let tests run it offline, not waiting, without touching the real launchd or starting a server."""
     args = _build_parser().parse_args(argv)
     if args.command == "schedule":           # needs no database (S006-8.2)
         return _schedule(args, settings, system or platform.system(), agent)
@@ -370,6 +404,10 @@ def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
         return _fetch(args, settings, sessions, extractor, search, sleep, geometry, lister, fetcher)
     if args.command == "sources":
         return _sources(settings, sessions)
+    if args.command == "summary":
+        return _summary(args, settings, sessions)
+    if args.command == "dashboard":
+        return _dashboard(args, settings, launcher or StreamlitLauncher())
     return _ingest(args, settings, sessions, extractor, search, sleep, geometry)
 
 
@@ -809,6 +847,46 @@ def _copy_db(args: argparse.Namespace, settings: Settings, engine, sessions: ses
     print(f"Every row was read back and matched the source. {sum(result.counts.values())} row(s) copied.")
     count = _export(settings, sessions)
     print(f"{count} current mapped event(s) in the map tables and {settings.geojson_path}")
+    return EXIT_OK
+
+
+# ------------------------------------------------------------------------ spec 008 ----
+
+def _summary(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session]) -> int:
+    """S008-1.1, 1.7, 1.8: a day's or a week's summary, printed and written. Reads only."""
+    today = date.today()
+    last = args.date or today - timedelta(days=1)
+    if last > today:
+        print(f"error: {last.isoformat()} is after today: a summary is of days that have begun", file=sys.stderr)
+        return EXIT_USAGE
+    period = Period.of(args.period, last)
+    text = to_markdown(build_summary(sessions, period))
+    path = args.out or settings.data_dir / "summaries" / period.file_name
+    write_atomically(path, text)
+    print(text, end="")
+    print(f"Written to {path}", file=sys.stderr)     # stderr: `dtrack summary day > file.md` stays clean
+    return EXIT_OK
+
+
+def _dashboard(args: argparse.Namespace, settings: Settings, launcher: Launcher) -> int:
+    """S008-2.1–2.3: start the page on this computer (or --host), with Streamlit's statistics off."""
+    if not 1 <= args.port <= 65535:
+        print(f"error: --port {args.port}: a port is a number from 1 to 65535", file=sys.stderr)
+        return EXIT_USAGE
+    host = args.host.strip()
+    if not launcher.port_free(host, args.port):
+        print(f"error: can't listen on {host} port {args.port}: another program is using it, or {host} is not an "
+              f"address of this computer. Choose another with --port.", file=sys.stderr)
+        return EXIT_USAGE
+    if not is_local(host):
+        _warn(f"the dashboard listens on {host}: anyone who can reach this computer on port {args.port} can read "
+              f"every article and report. There is no login.")
+    where = address(host, args.port)
+    if host in ("0.0.0.0", "::"):
+        where = f"port {args.port} of every address of this computer ({address('localhost', args.port)} on it)"
+    print(f"Dashboard of {shown(settings.database_url)} at {where}. It only reads the database. Control+C stops it.",
+          flush=True)
+    launcher.run(streamlit_command(host, args.port), child_environment(settings))
     return EXIT_OK
 
 

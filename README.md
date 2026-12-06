@@ -1,12 +1,13 @@
 # Disaster tracker
 
-News articles → disaster events → a traceable database → a QGIS map.
+News articles → disaster events → a traceable database → a QGIS map, a web dashboard and daily summaries.
 
 Paste or pipe in a news article, or let `dtrack fetch` collect them from news feeds, GDELT and
 ReliefWeb, on a schedule. Gemini pulls out every disaster event in it, in English, Hindi, Bengali,
 Assamese, Hebrew and other languages, OpenStreetMap finds coordinates, and everything is saved with
-a link to the article it came from. A GeoJSON layer is rebuilt for QGIS after every run. The data lives
-in a SQLite file, or in PostgreSQL with PostGIS, where QGIS reads it live.
+a link to the article it came from. A GeoJSON layer is rebuilt for QGIS after every run, a web dashboard
+shows the same map to people without QGIS, and `dtrack summary` writes what happened yesterday or this
+week. The data lives in a SQLite file, or in PostgreSQL with PostGIS, where QGIS reads it live.
 
 Built spec by spec: see [specs/README.md](specs/README.md) for the process,
 [specs/roadmap.md](specs/roadmap.md) for what's done and what's next, and
@@ -37,6 +38,9 @@ uv run dtrack events show 4               # one event's timeline: every report's
 uv run dtrack events near --landmark Brahmaputra --km 50   # or --point 26.14,91.74, or --event 4
 uv run dtrack merge                       # merge stored reports into events again (after an upgrade or a setting change)
 uv run dtrack review                      # list the reports flagged for a person to check
+uv run dtrack summary day                 # yesterday's events in Markdown, each figure with its article
+uv run dtrack summary week 2026-12-06     # the seven days ending on a date
+uv run dtrack dashboard                   # the map, filters and timelines in a browser: http://localhost:8501
 uv run dtrack review --accept 4 --reject 7
 uv run dtrack eval                        # score the model and prompt against the gold set
 uv run dtrack reextract --dry-run         # what a new model or prompt would re-extract
@@ -228,6 +232,37 @@ uv run dtrack events join 19 27           # put report 27 into event 19
 
 After upgrading from an earlier version, or after changing `DT_MERGE_KM` or `DT_MERGE_DAYS`, run
 `dtrack merge` once. `dtrack locate` and `dtrack regeocode` merge again by themselves.
+
+## Dashboard and summaries
+
+`dtrack dashboard` starts a web page at <http://localhost:8501> (Control+C stops it):
+
+- **Map**: the same events as the QGIS layer, on OpenStreetMap, coloured by kind of hazard. A hollow circle
+  has a report waiting for review. Click one for its figures and links to its articles; the roads and rivers
+  layer can be turned off. Filters on the left: hazard, state, district, confidence, dates.
+- **Events**: the filtered events as a table; choose one to see every report's figures, date and article.
+- **Summary**: a day's or a week's summary, as below, to read or download.
+
+It reads the database each time the page loads, so events a scheduled fetch saved show after a reload. It
+changes nothing: reviewing, splitting and joining stay on the command line. It listens on this computer only.
+`--host 0.0.0.0` shares it on your network, but there is no login, so anyone who can reach it reads every
+article. `--port N` picks another port. The map needs the internet (its tiles, and the Leaflet library from a
+CDN). OpenStreetMap's tiles are for light use; for more viewers, set `DT_MAP_TILES` and
+`DT_MAP_ATTRIBUTION` to another tile service (see `.env.example`).
+
+`dtrack summary day [DATE]` and `dtrack summary week [DATE]` (DATE defaults to yesterday; a week is the
+seven days ending on it) write Markdown you can paste into an email:
+
+- every event with a report dated in the period, **new** or an **update**, most deaths first;
+- each figure as the articles stated it up to the period's last day, with the article it comes from, so a
+  week's summary doesn't change when later news arrives;
+- totals by hazard and by state, saying how many events stated each figure: "6 (1 of 3 events)" means the
+  other two didn't say, not that they had none;
+- the reports waiting for review, the articles saved, and the sources whose listing failed.
+
+A report is dated by its article's publication date, else by the event's own date, else by the day it was
+saved. The summary is printed and saved as `data/summaries/day-DATE.md` (or `week-DATE.md`), or where
+`--out FILE` says; `dtrack summary day > file.md` gives just the Markdown.
 
 ## Measuring accuracy
 
