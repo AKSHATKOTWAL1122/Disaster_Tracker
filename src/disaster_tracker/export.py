@@ -9,6 +9,9 @@ the database.
     disaster_landmarks.geojson    the same events whose road, river or site has a line or area (S004-6.3)
 
 QGIS: drag the file in, or Layer > Add Layer > Add Vector Layer.
+
+Spec 007: the same features also go into the tables map_events and map_landmarks, in one transaction. On
+PostgreSQL QGIS reads them through a database connection, so a run's changes show without reloading a file.
 """
 
 from __future__ import annotations
@@ -19,11 +22,11 @@ from pathlib import Path
 from typing import Any
 
 import shapely
-from sqlalchemy import or_, select
+from sqlalchemy import delete, insert, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload, sessionmaker
 
 from disaster_tracker.merge import counted, point_report, review_status
-from disaster_tracker.models import AdminArea, Event, Report
+from disaster_tracker.models import AdminArea, Event, MapEvent, MapLandmark, Report
 
 # Property names the legacy export used. Kept so existing QGIS styles keep working (S001-7.2).
 LEGACY_PROPERTIES = (
@@ -141,18 +144,32 @@ def _mapped_events(session: Session) -> list[Event]:
         ).all())
 
 
+def _layers(session: Session) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict], list[dict]]:
+    """Both layers from one read: GeoJSON features, and the same properties as rows of the map tables."""
+    names = AreaNames(session)
+    points, lines, point_rows, line_rows = [], [], [], []
+    for event in _mapped_events(session):
+        properties = _properties(event, names)
+        location = event.location
+        assert location is not None  # the query only selects events with a location
+        points.append(_feature(event, names))
+        point_rows.append({**properties, "lon": location.lon, "lat": location.lat})
+        if (line := _landmark_feature(event, names)) is not None:
+            lines.append(line)
+            line_rows.append({**properties, "shape": location.geometry})
+    return points, lines, point_rows, line_rows
+
+
 def build_feature_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
     with sessions() as session:
-        names = AreaNames(session)
-        features = [_feature(e, names) for e in _mapped_events(session)]
-    return {"type": "FeatureCollection", "features": features}
+        points = _layers(session)[0]
+    return {"type": "FeatureCollection", "features": points}
 
 
 def build_landmark_collection(sessions: sessionmaker[Session]) -> dict[str, Any]:
     with sessions() as session:
-        names = AreaNames(session)
-        features = [f for e in _mapped_events(session) if (f := _landmark_feature(e, names)) is not None]
-    return {"type": "FeatureCollection", "features": features}
+        lines = _layers(session)[1]
+    return {"type": "FeatureCollection", "features": lines}
 
 
 def write_atomically(path: Path, content: str) -> None:
@@ -168,10 +185,21 @@ def write_atomically(path: Path, content: str) -> None:
 
 
 def export_geojson(sessions: sessionmaker[Session], path: Path, landmarks_path: Path | None = None) -> int:
-    """Write the point layer, and the landmarks layer if a path is given. Returns the number of points."""
-    collection = build_feature_collection(sessions)
-    write_atomically(path, json.dumps(collection, indent=2, ensure_ascii=False))
+    """Write the map: the tables map_events and map_landmarks (S007-3.1), the point layer, and the landmarks layer
+    if a path is given. Returns the number of points.
+
+    The tables are read and replaced in one transaction, so a reader sees the old layers or the new ones.
+    """
+    with sessions.begin() as session:
+        points, lines, point_rows, line_rows = _layers(session)
+        session.execute(delete(MapEvent))
+        session.execute(delete(MapLandmark))
+        if point_rows:
+            session.execute(insert(MapEvent), point_rows)
+        if line_rows:
+            session.execute(insert(MapLandmark), line_rows)
+    write_atomically(path, json.dumps({"type": "FeatureCollection", "features": points}, indent=2, ensure_ascii=False))
     if landmarks_path is not None:
-        lines = build_landmark_collection(sessions)
-        write_atomically(landmarks_path, json.dumps(lines, indent=2, ensure_ascii=False))
-    return len(collection["features"])
+        collection = {"type": "FeatureCollection", "features": lines}
+        write_atomically(landmarks_path, json.dumps(collection, indent=2, ensure_ascii=False))
+    return len(points)

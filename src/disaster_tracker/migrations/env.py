@@ -12,6 +12,7 @@ from alembic import context
 from sqlalchemy import Connection
 
 from disaster_tracker.models import Base
+from disaster_tracker.spatial import include_object
 
 target_metadata = Base.metadata
 
@@ -19,7 +20,10 @@ target_metadata = Base.metadata
 def _run(connection: Connection) -> None:
     # render_as_batch: SQLite can't ALTER most things in place; batch mode copies the table
     # when it has to. On PostgreSQL the same scripts become plain ALTER TABLE (rule 12).
-    context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True)
+    # include_object: on PostgreSQL, autogenerate leaves PostGIS's own table and our generated geometry
+    # columns alone; the models don't define them (spec 007 design §3).
+    context.configure(connection=connection, target_metadata=target_metadata, render_as_batch=True,
+                      include_object=include_object)
     with context.begin_transaction():
         context.run_migrations()
 

@@ -351,6 +351,15 @@ def _scale(lat: float) -> tuple[float, float]:
     return KM_PER_DEGREE_LON * math.cos(math.radians(lat)), KM_PER_DEGREE_LAT
 
 
+def local_distance_km(geometry: BaseGeometry, lon: float, lat: float) -> float:
+    """km from the point to the geometry, in a flat projection around the point; 0 if the geometry covers it."""
+    if geometry.covers(Point(lon, lat)):
+        return 0.0
+    kx, ky = _scale(lat)
+    projected = affinity.scale(geometry, xfact=kx, yfact=ky, origin=(0, 0))
+    return projected.distance(Point(lon * kx, lat * ky))
+
+
 def area_km2(geometry: BaseGeometry) -> float:
     kx, ky = _scale(geometry.centroid.y)
     return affinity.scale(geometry, xfact=kx, yfact=ky, origin=(0, 0)).area
@@ -563,13 +572,9 @@ class Gazetteer:
 
     def distance_km(self, areas: Iterable[Area], lon: float, lat: float) -> float:
         """0 inside any of the areas; else the shortest distance to one, in km (design §5)."""
-        point = Point(lon, lat)
-        kx, ky = _scale(lat)
         best = math.inf
         for area in areas:
-            g = self.shape(area)
-            if g.covers(point):
-                return 0.0
-            projected = affinity.scale(g, xfact=kx, yfact=ky, origin=(0, 0))
-            best = min(best, projected.distance(Point(lon * kx, lat * ky)))
+            best = min(best, local_distance_km(self.shape(area), lon, lat))
+            if best == 0.0:
+                break
         return best

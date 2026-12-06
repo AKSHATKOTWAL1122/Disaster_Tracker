@@ -5,7 +5,8 @@ from disaster_tracker.db import init_db, make_engine
 ALL_TABLES = {"articles", "reports", "events", "locations", "hazard_types",   # the data model (spec 001)
               "admin_areas",                                                   # the gazetteer (spec 004)
               "llm_calls", "geocode_cache", "alembic_version",                 # log, cache, migrations (spec 002)
-              "feed_items", "source_runs"}                                     # what fetch saw (spec 006)
+              "feed_items", "source_runs",                                     # what fetch saw (spec 006)
+              "map_events", "map_landmarks"}                                   # the map layers (spec 007)
 
 
 def test_four_tables_plus_hazard_lookup(tmp_path):

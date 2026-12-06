@@ -35,7 +35,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from disaster_tracker.batch import DEFAULT_STOP_AFTER, BatchItem, BatchSummary, ItemResult, read_items, run_batch
 from disaster_tracker.config import ConfigError, Settings, check_model_is_pinned, load_settings
-from disaster_tracker.db import DatabaseError, init_db, make_engine, session_factory
+from disaster_tracker.copydb import CopyFailed, CopyRefused, copy_database, source_engine
+from disaster_tracker.db import DatabaseError, init_db, make_engine, session_factory, shown
 from disaster_tracker.evaluate import (
     DEFAULT_RUNS,
     DEFAULT_SCORES_DIR,
@@ -85,6 +86,7 @@ from disaster_tracker.merge import (
     merged_events,
     split,
 )
+from disaster_tracker.near import NearError, event_target, events_near, landmark_target, parse_point, point_target
 from disaster_tracker.pipeline import ArticleMeta, EmptyArticleError, IngestResult, ReportOutcome, ingest_article
 from disaster_tracker.reextract import Planned, Reextracted, outdated, reextract_article, run_reextract
 from disaster_tracker.regeocode import regeocode_failed
@@ -167,6 +169,18 @@ def _build_parser() -> argparse.ArgumentParser:
     join_cmd = event_commands.add_parser("join", help="put reports into an event")
     join_cmd.add_argument("event", type=int, metavar="EVENT")
     join_cmd.add_argument("reports", type=int, nargs="+", metavar="REPORT")
+    near = event_commands.add_parser("near", help="events within N km of a point, an event, or a road, river or site")
+    near.add_argument("--km", type=float, required=True, metavar="N", help="how far, in kilometres")
+    target = near.add_mutually_exclusive_group(required=True)
+    target.add_argument("--point", metavar="LAT,LON", help="a latitude and longitude, e.g. 26.14,91.74")
+    target.add_argument("--event", type=int, metavar="ID", help="an event: its road, river or site, else its point")
+    target.add_argument("--landmark", metavar="TEXT",
+                        help="the roads, rivers and sites with a line whose name contains TEXT, e.g. Brahmaputra")
+
+    copy_db = commands.add_parser(
+        "copy-db", help="copy every row of another database (e.g. your SQLite file) into the configured, empty one")
+    copy_db.add_argument("--from", dest="source", required=True, metavar="URL",
+                         help="e.g. sqlite:///data/disaster_tracker.db")
 
     fetch = commands.add_parser(
         "fetch", help="list the sources in sources.toml, download new pages and ingest the disaster news")
@@ -327,6 +341,9 @@ def main(argv: list[str] | None = None, *, extractor: Extractor | None = None,
         return EXIT_USAGE
     sessions = session_factory(engine)
 
+    if args.command == "copy-db":
+        return _copy_db(args, settings, engine, sessions)
+
     if args.command == "export":
         count = _export(settings, sessions)
         print(f"{count} current mapped event(s) written to {settings.geojson_path}")
@@ -388,7 +405,7 @@ def _ingest(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
     _print_result(result)
     count = _export(settings, sessions)
     if not result.duplicate:
-        print(f"\nSaved to {settings.database_url}. {count} current mapped event(s) in {settings.geojson_path}")
+        print(f"\nSaved to {shown(settings.database_url)}. {count} current mapped event(s) in {settings.geojson_path}")
         print("Always check the 'matched' line above: the map lookup can pick the wrong place with the same name.")
     return EXIT_OK
 
@@ -712,8 +729,35 @@ def _print_event(view: EventView) -> None:
               f"{how}{note}{review}")
 
 
+def _near(args: argparse.Namespace, sessions: sessionmaker[Session]) -> int:
+    """S007-5.1–5.3: events within N km of a point, an event, or a road, river or site."""
+    try:
+        if args.point is not None:
+            target = point_target(*parse_point(args.point))
+        elif args.event is not None:
+            target = event_target(sessions, args.event)
+        else:
+            target = landmark_target(sessions, args.landmark)
+        found = events_near(sessions, target, args.km)
+    except NearError as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_USAGE
+    if target.matched:
+        print(f"{len(target.matched)} road(s), river(s) or site(s) match {target.description}:")
+        for line in target.matched:
+            print(f"  {line}")
+    print(f"Events within {args.km:g} km of {target.description}, nearest first:")
+    for n in found:
+        past = "" if n.is_current else "  (past)"
+        print(f"  {n.km:7.1f} km  #{n.event_id} {n.hazard} | {n.where} | {n.date or 'no date'}{past}")
+    print(f"{len(found)} event(s).")
+    return EXIT_OK
+
+
 def _events(args: argparse.Namespace, settings: Settings, sessions: sessionmaker[Session]) -> int:
-    """S005-5, 6.1, 6.2: list merged events, show one, or split and join by hand."""
+    """S005-5, 6.1, 6.2: list merged events, show one, or split and join by hand. S007-5: events near a place."""
+    if args.events_command == "near":
+        return _near(args, sessions)
     if args.events_command == "show":
         view = event_view(sessions, args.event)
         if view is None:
@@ -745,6 +789,27 @@ def _events(args: argparse.Namespace, settings: Settings, sessions: sessionmaker
         " See one with `dtrack events show ID`." if views else ""))
     return EXIT_OK
 
+
+
+# ------------------------------------------------------------------------ spec 007 ----
+
+def _copy_db(args: argparse.Namespace, settings: Settings, engine, sessions: sessionmaker[Session]) -> int:
+    """S007-4.1–4.5: every row of another database into the configured one, checked, then the map rebuilt."""
+    print(f"Copying {shown(args.source)} into {shown(settings.database_url)} …")
+    try:
+        result = copy_database(source_engine(args.source), engine)
+    except (CopyRefused, DatabaseError) as err:
+        print(f"error: nothing was copied: {err}", file=sys.stderr)
+        return EXIT_USAGE
+    except CopyFailed as err:
+        print(f"error: {err}", file=sys.stderr)
+        return EXIT_FAILED
+    for table, count in result.counts.items():
+        print(f"  {table}: {count} row(s)")
+    print(f"Every row was read back and matched the source. {sum(result.counts.values())} row(s) copied.")
+    count = _export(settings, sessions)
+    print(f"{count} current mapped event(s) in the map tables and {settings.geojson_path}")
+    return EXIT_OK
 
 
 # ------------------------------------------------------------------------ spec 006 ----

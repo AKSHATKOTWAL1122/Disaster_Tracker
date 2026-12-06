@@ -150,7 +150,7 @@ def test_database_failure_midway_rolls_back_the_whole_article(sessions):
     """S001-4.6: if a database write fails halfway, the article and the reports already written are undone."""
     bad = DisasterEvent.model_construct(**{**make_event(place="Morigaon").model_dump(), "event_type": "tornado"})
     extractor = FakeExtractor([make_event(), bad])           # second event violates the hazard foreign key
-    with pytest.raises(Exception, match="FOREIGN KEY"):
+    with pytest.raises(Exception, match="(?i)foreign key"):
         ingest_article(sessions, ASSAM_TEXT, extractor=extractor, search=FakeSearch(ASSAM_HITS))
     assert [count(sessions, m) for m in (Article, Report, Event, Location)] == [0, 0, 0, 0]
 
@@ -247,7 +247,7 @@ def test_a_database_failure_keeps_the_logged_answer_for_next_time(sessions):
     from disaster_tracker.models import LLMCall
 
     bad = DisasterEvent.model_construct(**{**make_event(place="Morigaon").model_dump(), "event_type": "tornado"})
-    with pytest.raises(Exception, match="FOREIGN KEY"):
+    with pytest.raises(Exception, match="(?i)foreign key"):
         ingest_article(sessions, ASSAM_TEXT, extractor=logged(sessions, FakeExtractor([make_event(), bad])),
                        search=FakeSearch(ASSAM_HITS))
     assert [count(sessions, m) for m in (Article, Report, Event)] == [0, 0, 0]

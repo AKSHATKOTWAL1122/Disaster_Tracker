@@ -5,7 +5,8 @@ News articles → disaster events → a traceable database → a QGIS map.
 Paste or pipe in a news article, or let `dtrack fetch` collect them from news feeds, GDELT and
 ReliefWeb, on a schedule. Gemini pulls out every disaster event in it, in English, Hindi, Bengali,
 Assamese, Hebrew and other languages, OpenStreetMap finds coordinates, and everything is saved with
-a link to the article it came from. A GeoJSON layer is rebuilt for QGIS after every run.
+a link to the article it came from. A GeoJSON layer is rebuilt for QGIS after every run. The data lives
+in a SQLite file, or in PostgreSQL with PostGIS, where QGIS reads it live.
 
 Built spec by spec: see [specs/README.md](specs/README.md) for the process,
 [specs/roadmap.md](specs/roadmap.md) for what's done and what's next, and
@@ -33,12 +34,14 @@ uv run dtrack gazetteer load gadm41_IND_2.json.zip   # official district boundar
 uv run dtrack locate                      # give stored reports their district codes and location checks
 uv run dtrack events                      # events that several articles reported, latest and highest figures
 uv run dtrack events show 4               # one event's timeline: every report's figures, date and article
+uv run dtrack events near --landmark Brahmaputra --km 50   # or --point 26.14,91.74, or --event 4
 uv run dtrack merge                       # merge stored reports into events again (after an upgrade or a setting change)
 uv run dtrack review                      # list the reports flagged for a person to check
 uv run dtrack review --accept 4 --reject 7
 uv run dtrack eval                        # score the model and prompt against the gold set
 uv run dtrack reextract --dry-run         # what a new model or prompt would re-extract
 uv run dtrack export                      # rebuild the map layer only (no LLM, no key needed)
+uv run dtrack copy-db --from sqlite:///data/disaster_tracker.db   # move your data into PostgreSQL (see below)
 ```
 
 Data goes to `data/` (the `disaster_tracker.db` database, the `disaster_events.geojson` points
@@ -272,6 +275,7 @@ that changed. Use `--dry-run` first to see how many need a new request.
 | `geocode_cache` | question asked of Nominatim | the whole answer (`hits`) and when it was fetched |
 | `feed_items` | page a source listed | `url`, `source`, `status` (see above), `detail` (why), `language`, `attempts`, `article_id` |
 | `source_runs` | time a source was listed | `source`, `status` (ok, failed, skipped), `items`, `new_items`, `error` |
+| `map_events`, `map_landmarks` | point, or line or area, on the map | the same columns as the GeoJSON layers' properties; rebuilt by every run |
 
 A missing number is stored as empty (`NULL`), never `0`: "no deaths reported" is not "zero deaths".
 
@@ -283,6 +287,44 @@ SELECT c.served_model, c.raw_output FROM reports r JOIN llm_calls c ON c.id = r.
 
 The database upgrades itself when a new version of the program needs new tables or columns
 (Alembic migrations). A database made by an older version keeps all its rows.
+
+## PostgreSQL and PostGIS (optional)
+
+SQLite needs nothing installed. With PostgreSQL, QGIS reads the tables directly, so a scheduled
+fetch shows on the map at the next refresh, and you can ask spatial questions in SQL.
+
+1. Install [Postgres.app](https://postgresapp.com) (PostgreSQL with PostGIS), open it and click
+   *Initialize*. In its settings, let it start at login if `dtrack schedule` runs fetches.
+2. Make a database: `/Applications/Postgres.app/Contents/Versions/latest/bin/createdb disaster_tracker`
+3. In `.env`: `DT_DATABASE_URL=postgresql://localhost/disaster_tracker`
+   (add `user:password@` before `localhost` if your server needs them; passwords are never printed).
+4. Move what you have: `uv run dtrack copy-db --from sqlite:///data/disaster_tracker.db`. Every row is
+   copied with its ID, read back and compared before anything is committed; the SQLite file is kept.
+
+Every command then works as before, on PostgreSQL. The first run enables PostGIS in the database.
+The database itself keeps these geometry columns (SRID 4326, spatially indexed), computed from the
+stored coordinates: `map_events.geom` and `map_landmarks.geom` (the two map layers),
+`locations.geom` and `locations.landmark_geom` (every place found, and its road's or river's line),
+and `admin_areas.geom` (the loaded district and state boundaries).
+
+`dtrack events near` answers "what happened near here" on either database. The same question in SQL,
+on PostGIS (QGIS: Database › DB Manager › SQL Window, or `psql`):
+
+```sql
+-- Events within 50 km of the roads, rivers and sites whose name contains 'Brahmaputra'
+SELECT e.id, e.hazard_code, e.place, e.event_date, e.is_current,
+       round((ST_Distance(l.geom::geography, r.geom::geography) / 1000)::numeric, 1) AS km
+FROM events e
+JOIN locations l ON l.id = e.location_id
+CROSS JOIN (SELECT ST_Union(landmark_geom) AS geom FROM locations
+            WHERE landmark_geom IS NOT NULL AND display_name ILIKE '%Brahmaputra%') AS r
+WHERE ST_DWithin(l.geom::geography, r.geom::geography, 50 * 1000)
+  AND EXISTS (SELECT 1 FROM reports p WHERE p.event_id = e.id AND p.review_status IS DISTINCT FROM 'rejected')
+ORDER BY km, e.id;
+```
+
+PostGIS measures on the ellipsoid, `dtrack events near` in a flat projection around each event,
+as the district checks do; the two agree within 1%.
 
 ## Opening it in QGIS
 
@@ -296,6 +338,12 @@ The database upgrades itself when a new version of the program needs new tables 
    `last_reported` when it was last in the news.
 5. After a new run: right-click the layer › Refresh.
 6. Roads and rivers: add `data/disaster_landmarks.geojson` too. Same properties, drawn as lines.
+
+With PostgreSQL, use the database instead of the files: Browser panel › PostgreSQL › New Connection
+(host `localhost`, port `5432`, database `disaster_tracker`), then add `map_events` and
+`map_landmarks` (and `admin_areas` for the boundaries). They have the same columns as the files, so
+the same styles and filters work. A run's changes show at the next redraw, with nothing to reload;
+Layer Properties › Rendering › *Refresh layer at interval* redraws on its own.
 7. Districts: with boundaries loaded, `admin2_name` and `admin2_code` are on every point. To
    count events per district, load the boundary file you downloaded as a layer and join on
    `GID_2` (GADM) or `shapeID` (geoBoundaries) = `admin2_code`.
@@ -309,6 +357,7 @@ Every feature carries `source_url` and `article_id` (the article that first repo
 ```bash
 uv run pytest               # offline: no network, no API key, no real waiting, runs in seconds
 uv run pytest -m live       # real Gemini, Nominatim, a news feed and GDELT (needs your key)
+DT_TEST_POSTGRES=postgresql://localhost/postgres uv run pytest   # every test again, on PostgreSQL + PostGIS
 uv run ruff check .
 uv run dtrack eval --compare evaluation/scores/<latest>.json   # after a prompt, schema or model change
 ```

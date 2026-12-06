@@ -1,6 +1,7 @@
 """Database tables (spec 001, R4; design §2. Spec 002: llm_calls, geocode_cache. Spec 003: checks, review.
 Spec 004: admin_areas, codes, ranks and line geometry. Spec 005: merge status, the event's range and highest figures.
-Spec 006: feed_items and source_runs, for automatic fetching).
+Spec 006: feed_items and source_runs, for automatic fetching. Spec 007: map_events and map_landmarks, the map
+layers as tables; LLM values as text of any length).
 
 articles 1─* reports *─1 events, and reports/events *─1 locations.
 A report is one event as one article describes it, so every number traces to one article.
@@ -19,14 +20,20 @@ from sqlalchemy import (
     BigInteger,
     Date,
     DateTime,
+    Double,
     ForeignKey,
     Index,
+    Integer,
     LargeBinary,
     String,
     Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+# Text of any length for values the LLM gives (S007-2.4). PostgreSQL enforces a VARCHAR's length and would refuse
+# a longer value; SQLite never did, so there the column keeps its old declaration and no table is rebuilt.
+LLM_TEXT = Text().with_variant(String(10), "sqlite")
 
 
 def utcnow() -> datetime:
@@ -118,8 +125,9 @@ class PlaceAndFigures:
     district: Mapped[str | None] = mapped_column(Text)
     state: Mapped[str | None] = mapped_column(Text)
     country: Mapped[str] = mapped_column(Text)
-    country_code: Mapped[str | None] = mapped_column(String(10))
-    event_date: Mapped[str | None] = mapped_column(String(10))     # YYYY-MM-DD or YYYY-MM
+    # Any length, as the LLM gave them (LLM_TEXT). checks.py flags a date that is not YYYY-MM-DD or YYYY-MM.
+    country_code: Mapped[str | None] = mapped_column(LLM_TEXT)
+    event_date: Mapped[str | None] = mapped_column(LLM_TEXT)       # YYYY-MM-DD or YYYY-MM
     # NULL = not reported. Never 0 unless the article said 0 (S001-4.5).
     deaths: Mapped[int | None] = mapped_column()
     displaced: Mapped[int | None] = mapped_column()
@@ -143,7 +151,7 @@ class Event(PlaceAndFigures, AdminCodes, Base):
     # The lowest confidence of its counted reports. NULL = none was checked (S005-3.5).
     confidence: Mapped[str | None] = mapped_column(String(6))
     # Spec 005. NULL on events saved before it, until `dtrack merge` (S005-7.1).
-    end_date: Mapped[str | None] = mapped_column(String(10))          # latest date; event_date is the earliest
+    end_date: Mapped[str | None] = mapped_column(LLM_TEXT)            # latest date; event_date is the earliest
     deaths_max: Mapped[int | None] = mapped_column()                  # highest stated (S005-3.2)
     displaced_max: Mapped[int | None] = mapped_column()
     shelters_damaged_max: Mapped[int | None] = mapped_column()
@@ -242,7 +250,7 @@ class GeocodeCacheEntry(Base):
     geocoder: Mapped[str] = mapped_column(String(20))
     query: Mapped[str] = mapped_column(Text)                       # as first sent
     query_key: Mapped[str] = mapped_column(Text)                   # normalize_text(query)
-    country_code: Mapped[str] = mapped_column(String(10))
+    country_code: Mapped[str] = mapped_column(LLM_TEXT)            # the LLM's, lower-cased (S007-2.4)
     hits: Mapped[list] = mapped_column(JSON)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -320,3 +328,63 @@ class SourceRun(Base):
     items: Mapped[int] = mapped_column(default=0)
     new_items: Mapped[int] = mapped_column(default=0)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class MapProperties:
+    """The properties of a map feature, one column each, named and ordered as in the GeoJSON layers (S007-3.1).
+
+    `id` is the event's ID. No autoincrement: the rows are copies of the export, rebuilt on every run.
+    """
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    event_type: Mapped[str] = mapped_column(Text)
+    landmark: Mapped[str | None] = mapped_column(Text)
+    place: Mapped[str | None] = mapped_column(Text)
+    district: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str | None] = mapped_column(Text)
+    country: Mapped[str] = mapped_column(Text)
+    country_code: Mapped[str | None] = mapped_column(Text)
+    date: Mapped[str | None] = mapped_column(Text)
+    deaths: Mapped[int | None] = mapped_column(Integer)
+    displaced: Mapped[int | None] = mapped_column(Integer)
+    shelters_damaged: Mapped[int | None] = mapped_column(Integer)
+    is_current_event: Mapped[int] = mapped_column(Integer)
+    summary: Mapped[str] = mapped_column(Text)
+    geocoded_from: Mapped[str | None] = mapped_column(Text)
+    precision: Mapped[str | None] = mapped_column(Text)
+    glide_code: Mapped[str | None] = mapped_column(Text)
+    emdat_key: Mapped[str | None] = mapped_column(Text)
+    emdat_subgroup: Mapped[str | None] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    article_id: Mapped[int | None] = mapped_column(Integer)
+    report_count: Mapped[int] = mapped_column(Integer)
+    confidence: Mapped[str | None] = mapped_column(Text)
+    review_status: Mapped[str | None] = mapped_column(Text)
+    admin_source: Mapped[str | None] = mapped_column(Text)
+    admin1_code: Mapped[str | None] = mapped_column(Text)
+    admin1_name: Mapped[str | None] = mapped_column(Text)
+    admin2_code: Mapped[str | None] = mapped_column(Text)
+    admin2_name: Mapped[str | None] = mapped_column(Text)
+    end_date: Mapped[str | None] = mapped_column(Text)
+    deaths_max: Mapped[int | None] = mapped_column(Integer)
+    displaced_max: Mapped[int | None] = mapped_column(Integer)
+    shelters_damaged_max: Mapped[int | None] = mapped_column(Integer)
+    last_reported: Mapped[str | None] = mapped_column(Text)
+    article_ids: Mapped[str] = mapped_column(Text)
+
+
+class MapEvent(MapProperties, Base):
+    """One point of disaster_events.geojson (S007-3.1). On PostgreSQL also `geom`, computed from lon/lat (S007-2.2)."""
+
+    __tablename__ = "map_events"
+
+    lon: Mapped[float] = mapped_column(Double, sort_order=1)      # after the properties
+    lat: Mapped[float] = mapped_column(Double, sort_order=1)
+
+
+class MapLandmark(MapProperties, Base):
+    """One line or area of disaster_landmarks.geojson (S007-3.1). On PostgreSQL also `geom`, from `shape` (S007-2.2)."""
+
+    __tablename__ = "map_landmarks"
+
+    shape: Mapped[bytes] = mapped_column(LargeBinary, sort_order=1)  # WKB, lon/lat (EPSG:4326), as in locations

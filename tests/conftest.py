@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from sqlalchemy.engine import make_url
 
 from disaster_tracker.db import init_db, make_engine, session_factory
 from disaster_tracker.extract import Extraction
@@ -19,6 +20,15 @@ from disaster_tracker.schema import DisasterEvent
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ASSAM_TEXT = (FIXTURES / "assam_sample.txt").read_text(encoding="utf-8")
+
+# Spec 007, S007-6.1: a PostgreSQL server the tests may create a database on, e.g.
+#   DT_TEST_POSTGRES=postgresql://localhost/postgres uv run pytest
+# Read now: the autouse fixture below removes every DT_* variable from each test's environment.
+POSTGRES = os.environ.get("DT_TEST_POSTGRES") or None
+# psycopg looks the server's host name up in Python (socket.getaddrinfo) before libpq connects in C, so the
+# network block lets that one name through. A socket path (host=/tmp) needs no lookup.
+POSTGRES_HOST = make_url(POSTGRES).host if POSTGRES else None
+_real_getaddrinfo = socket.getaddrinfo
 
 
 class NetworkBlocked(RuntimeError):
@@ -45,7 +55,12 @@ def offline_and_keyless(request, monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.setattr(socket.socket, "connect_ex", blocked)
     monkeypatch.setattr(socket, "create_connection", blocked)
-    monkeypatch.setattr(socket, "getaddrinfo", blocked)
+    def lookup(host: Any, *args: Any, **kwargs: Any):
+        if POSTGRES_HOST is not None and host == POSTGRES_HOST:
+            return _real_getaddrinfo(host, *args, **kwargs)              # the test PostgreSQL server (S007-6.1)
+        raise NetworkBlocked("an offline test tried to use the network (a host name lookup)")
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
 
     def no_real_sleep(seconds: float) -> None:
         raise RealSleepBlocked(f"an offline test tried to really sleep {seconds} s; inject a fake sleep")
@@ -170,18 +185,86 @@ ASSAM_HITS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def postgres_only(request):
+    """Tests marked `postgres` need DT_TEST_POSTGRES (S007-6.1); without it they are skipped."""
+    if request.node.get_closest_marker("postgres") and POSTGRES is None:
+        pytest.skip("needs a PostgreSQL server: set DT_TEST_POSTGRES=postgresql://localhost/postgres")
+
+
+def postgres_admin():
+    """An engine on DT_TEST_POSTGRES's own database, in autocommit, for CREATE and DROP DATABASE."""
+    from sqlalchemy import create_engine
+    url = make_url(POSTGRES).set(drivername="postgresql+psycopg")
+    return create_engine(url, isolation_level="AUTOCOMMIT")
+
+
+def create_postgres_database(name: str) -> str:
+    """A new, empty database on the test server; returns its URL. Dropped with drop_postgres_database."""
+    from sqlalchemy import text
+    admin = postgres_admin()
+    with admin.connect() as c:
+        c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        c.execute(text(f'CREATE DATABASE "{name}"'))
+    admin.dispose()
+    return make_url(POSTGRES).set(database=name).render_as_string(hide_password=False)
+
+
+def drop_postgres_database(name: str) -> None:
+    from sqlalchemy import text
+
+    admin = postgres_admin()
+    with admin.connect() as c:
+        c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def postgres_database():
+    """One PostgreSQL database for the whole run, dropped at the end (S007-6.1)."""
+    name = f"dtrack_test_{os.getpid()}"
+    url = create_postgres_database(name)
+    yield url
+    drop_postgres_database(name)
+
+
+def empty_postgres(url: str) -> None:
+    """The schema kept, every row removed and the IDs restarted; hazard types seeded again."""
+    from sqlalchemy import text
+
+    from disaster_tracker.models import Base
+
+    engine = make_engine(url)
+    init_db(engine)
+    tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with engine.begin() as c:
+        c.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    init_db(engine)
+    engine.dispose()
+
+
 @pytest.fixture
-def cli_settings(tmp_path):
-    """Settings for `main(...)` that use the same database file as the `sessions` fixture."""
+def database_url(request, tmp_path) -> str:
+    """The test's database: a new SQLite file, or with DT_TEST_POSTGRES the run's PostgreSQL database, emptied."""
+    if POSTGRES is None:
+        return f"sqlite:///{tmp_path / 'test.db'}"
+    url = request.getfixturevalue("postgres_database")
+    empty_postgres(url)
+    return url
+
+
+@pytest.fixture
+def cli_settings(tmp_path, database_url):
+    """Settings for `main(...)` that use the same database as the `sessions` fixture."""
     from disaster_tracker.config import load_settings
 
-    return load_settings(env={"DT_DATABASE_URL": f"sqlite:///{tmp_path / 'test.db'}", "DT_DATA_DIR": str(tmp_path)})
+    return load_settings(env={"DT_DATABASE_URL": database_url, "DT_DATA_DIR": str(tmp_path)})
 
 
 @pytest.fixture
-def sessions(tmp_path):
-    """A fresh SQLite database file with tables and hazard types."""
-    engine = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+def sessions(database_url):
+    """A fresh database with tables and hazard types: SQLite, or PostgreSQL with DT_TEST_POSTGRES."""
+    engine = make_engine(database_url)
     init_db(engine)
     yield session_factory(engine)
     engine.dispose()

@@ -56,9 +56,10 @@ file, and the amendment must say why.
 11. **All-or-nothing writes.** Processing one article either saves everything it produced or
     saves nothing, so a failed run can simply be repeated.
 
-12. **Dialect-neutral database code.** Until the PostGIS spec, data lives in SQLite through
-    SQLAlchemy. Code must not depend on SQLite-only SQL, so moving to PostgreSQL is a
-    configuration change plus geometry columns.
+12. **Dialect-neutral database code.** Data lives in SQLite or in PostgreSQL with PostGIS, through
+    SQLAlchemy, and the same code runs on both (amendment C5). PostgreSQL-only SQL is allowed only in
+    `spatial.py` and in migrations, behind a dialect check. The offline test suite passes on both:
+    `DT_TEST_POSTGRES` runs it on PostgreSQL.
 
 13. **Specs first, tests name their criteria.** No feature code without a spec. Every
     acceptance criterion has a test whose docstring contains its ID.
@@ -70,9 +71,9 @@ file, and the amendment must say why.
 | Language | Python ≥ 3.12, `src/` layout, packaged with `uv` (`uv.lock` committed) |
 | LLM | Gemini through `langchain-google-genai`, structured output (Pydantic) |
 | Geocoding | OpenStreetMap Nominatim (free tier) |
-| Database | SQLite through SQLAlchemy 2 ORM; PostgreSQL + PostGIS in a later spec |
+| Database | SQLAlchemy 2 ORM on SQLite (the default) or PostgreSQL 13+ with PostGIS 3, through psycopg 3 (amendment C5) |
 | Schema changes | Alembic migrations, shipped inside the package; one per spec that changes a table (amendment C2) |
-| Geometry | Shapely 2 (GEOS, the library PostGIS uses); shapes stored as WKB until the PostGIS spec (amendment C3) |
+| Geometry | Shapely 2 (GEOS, the library PostGIS uses); shapes stored as WKB (amendment C3). On PostgreSQL, PostGIS geometry columns computed by the database from them (amendment C5) |
 | Boundaries | GADM or geoBoundaries files the user downloads and loads; never committed or shipped (licences) |
 | Country codes | `pycountry` (ISO 3166) |
 | Map output | GeoJSON (EPSG:4326) for QGIS |
@@ -88,3 +89,4 @@ file, and the amendment must say why.
 | C2 | 2026-12-03 | Tech baseline | Added Alembic for schema changes | Spec 002 adds a column to an existing table, and `create_all` can't do that. Batch processing (spec 002) is when users start keeping a database, so upgrades must keep the data. Evidence: spec 002 design §7 |
 | C3 | 2026-12-03 | 5, Tech baseline | Rule 5: areas carry their boundary dataset's own code, not "GADM, Census of India". Added Shapely, pycountry and user-loaded boundary files | No openly licensed boundary file with labelled Census 2011 or LGD district codes could be verified: GADM's `CC_2` is `NA` for Assam, geoBoundaries has only its `shapeID`. A crosswalk is parked. Point-in-polygon and distance need a geometry library; GADM forbids redistribution. Evidence: spec 004 design §2 |
 | C4 | 2026-12-05 | 9, Tech baseline | Rule 9 covers news sites (robots.txt, 2 s or Crawl-delay per site), GDELT (5 s) and ReliefWeb (approved app name). Added feedparser, trafilatura and py3langid | Spec 006 downloads pages from many sites. Google News's robots.txt forbids its feeds, so it is not used. GDELT answers 429 to faster requests; ReliefWeb's v2 API refuses an unapproved app name (403). Python's robots.txt reader sends its own User-Agent, which firewalls refuse, so robots.txt is read with ours. Evidence: spec 006 design §2 |
+| C5 | 2026-12-06 | 12, Tech baseline | Rule 12: data in SQLite or PostgreSQL + PostGIS, the same code on both, PostgreSQL-only SQL only in `spatial.py` and migrations, the test suite run on both. Added psycopg 3 | Spec 007 moves the data to PostGIS for live QGIS layers and spatial SQL, and keeps SQLite so the tool and its tests need no server. PostgreSQL enforces lengths and types SQLite ignored, so only running every test on both shows code that works on one. Evidence: spec 007 design §2, §9 |

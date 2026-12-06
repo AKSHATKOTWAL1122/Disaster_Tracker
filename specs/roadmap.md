@@ -16,7 +16,7 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
 | 006 | [Automatic ingestion](006-automatic-ingestion/requirements.md) | RSS, GDELT and ReliefWeb fetchers (Google News dropped: its robots.txt forbids its feeds). robots.txt and a delay per site. Article text extraction. URL check before fetching. Hazard-word filter before the LLM. Language detection; local-language articles (Hindi, Bengali, Assamese, Hebrew) extracted directly, names in Latin script. Figure checks read their digits and number words. Runs on a schedule (launchd, cron). | 1 | 002, 003, 005 | **Done** |
 | 010 | [Event dates from the publication date](010-event-dates/requirements.md) | The publication date goes to the LLM on a line before the article, so "today" and "on Friday" are dated from it; stored answers keyed by it too. Feed dates in the publisher's time zone. A current event dated over 30 days before its article is flagged. Gold articles with no dateline, measured. Numbered 010 because 007–009 were already named; built before them. | 4 | 002, 003, 006 | **Done** |
 | 011 | [Links to other stories](011-link-lines/requirements.md) | "Also Read: …" lines (English, Hindi, Bengali, Assamese, Hebrew markers) taken out of fetched pages before the hazard-word filter and the LLM, each removal noted. In text a person gives they stay, and an event named only on one is flagged low. Score files say which extra events would be mapped unflagged. Built right after 010 for the same reason. | 4 | 003, 006, 010 | **Done** |
-| 007 | PostgreSQL + PostGIS | Same data model on PostGIS, geometry columns, QGIS live connection (no more GeoJSON refresh), spatial queries ("events within 50 km of this river"), data migration from SQLite. | 5 | 001–005 | Planned |
+| 007 | [PostgreSQL + PostGIS](007-postgis/requirements.md) | `DT_DATABASE_URL` moves everything to PostgreSQL with no other change; SQLite stays the default. On PostgreSQL, points, landmark lines and boundaries are PostGIS columns the database computes, and the two map layers are tables QGIS reads live. `dtrack copy-db` moves a database across, compared row by row before committing. `dtrack events near` (a point, an event or a river) on both databases; the README's PostGIS SQL agrees with it. The offline suite runs on both. | 5 | 001–006, 010, 011 | **Done** |
 | 008 | Dashboard & summaries | Web map for people who don't use QGIS (Streamlit + Folium). Daily and weekly summary reports from the database. | 7 | 005 | Planned |
 | 009 | Alerts | Watch rules ("new flood with > 1,000 displaced in a district I watch") sent by email, Slack or Telegram. | 7 | 005, 006 | Planned |
 
@@ -69,7 +69,15 @@ waterlogging). That is where ReliefWeb, GDACS and EM-DAT are thinnest.
   event. Wait for real data from spec 006.
 - *(from 005)* Distance to a river's or road's line instead of its point; undoing a person's split or join.
 - *(from 005)* SQLite gives a new event the highest deleted event ID again, so an ID in an old note or
-  QGIS selection can later name another event. PostgreSQL (spec 007) never reuses IDs.
+  QGIS selection can later name another event. PostgreSQL (spec 007) never reuses IDs, except once after
+  `copy-db`: the sequence starts after the highest copied ID (spec 007 design §9).
+- *(from 007)* A NUL character in an article's text: SQLite stores it, PostgreSQL text can't. The article
+  fails on PostgreSQL (counted, never half-saved) and `copy-db` names it. Strip it on the way in if a real
+  page ever has one.
+- *(from 007)* A foreign key from `reports.llm_call_id` (spec 002 D6) and JSONB for flags (spec 003 D5),
+  now that PostgreSQL is supported. Neither changes an answer; both need a migration on both databases.
+- *(from 007)* Clip a river's line to the event's district before measuring (`events near --event`
+  measures to the whole Brahmaputra).
 - *(from 004)* Census of India 2011 / LGD district codes. Neither GADM nor geoBoundaries carries
   them (spec 004 design §2). Needs a crosswalk or a boundary file that has them.
 - *(from 004)* Clip a river's line to the event's district. A Brahmaputra relation is the whole
